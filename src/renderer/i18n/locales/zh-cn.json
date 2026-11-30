@@ -4825,6 +4825,7 @@
   "settings.math.single_dollar.tip": "渲染单个美元符号 $...$ 包裹的数学公式，默认启用。",
   "settings.math.title": "数学公式设置",
   "settings.mcp.addError": "添加服务器失败",
+  "settings.mcp.addConnector": "添加连接器",
   "settings.mcp.addServer.advanced": "高级设置",
   "settings.mcp.addServer.create": "快速创建",
   "settings.mcp.addServer.createDescription": "填写连接信息后创建，其余配置可稍后在详情页调整。",

@@ -135,7 +135,7 @@ describe('McpServersList catalog filters', () => {
     await waitFor(() => expect(mocks.ipcRequest).toHaveBeenCalledWith('mcp.protocol_install.list_pending'))
     expect(screen.getByRole('tab', { name: 'models.all' })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'common.enabled' })).toBeVisible()
-    expect(screen.getByRole('tab', { name: 'common.disabled' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'library.config.tools.inactive_badge' })).toBeVisible()
     expect(screen.queryByRole('tab', { name: 'STDIO' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'SSE' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'settings.mcp.types.streamableHttp' })).not.toBeInTheDocument()

@@ -28,6 +28,15 @@ afterEach(() => {
 })
 
 describe('外部知识库卡片', () => {
+  it('从顶部搜索词筛选已加载的实例，输入变化不重新请求', async () => {
+    const request = vi.spyOn(ipcApi, 'request').mockResolvedValue({ connectors: [item] })
+    const { rerender } = render(<ExternalKnowledgeConnectorList visit={1} search="不存在" />)
+    expect(await screen.findByText('library.empty_state.no_match_title')).toBeVisible()
+    rerender(<ExternalKnowledgeConnectorList visit={1} search="企业" />)
+    expect(screen.getByText('企业资料')).toBeVisible()
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
   it('默认关闭，手动启动等待结束后显示启用，手动停止不删除实例', async () => {
     let finish!: (value: unknown) => void
     const request = vi.spyOn(ipcApi, 'request').mockImplementation(async (route, input) => {

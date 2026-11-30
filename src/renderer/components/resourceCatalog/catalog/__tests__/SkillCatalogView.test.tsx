@@ -101,6 +101,9 @@ vi.mock('react-i18next', () => ({
     t: (key: string) =>
       ({
         'common.all': 'All',
+        'common.enabled': 'Enabled',
+        'library.config.tools.inactive_badge': 'Not enabled',
+        'workspace.skill_catalog.my_installed': 'My installed',
         'settings.skills.globalToggle': 'Enable skill globally',
         'settings.skills.installed': 'installed',
         'workspace.skillsConnectors.mySkills': 'My Skills',
@@ -116,6 +119,26 @@ vi.mock('react-i18next', () => ({
 }))
 
 import { getSkillInitial, getSkillSourceFilter, SkillCatalogView } from '../SkillCatalogView'
+
+it('filters installed skills by global enablement', async () => {
+  const user = userEvent.setup()
+  const testController = controller()
+  testController.gridProps.resources[1].raw.isGlobalEnabled = false
+  render(<SkillCatalogView controller={testController as never} secondary showDialogs={false} />)
+
+  expect(screen.queryByRole('heading', { name: 'My installed' })).not.toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeVisible()
+  expect(screen.getByText('Builtin skill')).toBeVisible()
+  expect(screen.getByText('Marketplace skill')).toBeVisible()
+
+  await user.click(screen.getByRole('tab', { name: 'Enabled' }))
+  expect(screen.getByText('Builtin skill')).toBeVisible()
+  expect(screen.queryByText('Marketplace skill')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'Not enabled' }))
+  expect(screen.queryByText('Builtin skill')).not.toBeInTheDocument()
+  expect(screen.getByText('Marketplace skill')).toBeVisible()
+})
 
 function skill(id: string, name: string, source: string, iconFileName?: string, sourceUrl?: string) {
   return {

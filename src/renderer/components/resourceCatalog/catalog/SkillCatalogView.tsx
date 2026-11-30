@@ -164,6 +164,7 @@ export function SkillCatalogView({
   const { t } = useTranslation()
   const { resourceError, refetch, gridProps } = controller
   const [sourceFilter, setSourceFilter] = useState<SkillSourceFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all')
   const [iconUrls, setIconUrls] = useState<Record<string, string>>({})
   const resources = gridProps.resources.filter((resource): resource is SkillResource => resource.type === 'skill')
   const iconSkillIds = useMemo(
@@ -213,15 +214,16 @@ export function SkillCatalogView({
     return next
   }, [resources])
 
-  const visibleResources = useMemo(
-    () =>
-      secondary || sourceFilter === 'all'
-        ? resources
-        : resources.filter(
-            (resource) => getSkillSourceFilter(resource.raw.source, resource.raw.sourceUrl) === sourceFilter
-          ),
-    [resources, secondary, sourceFilter]
-  )
+  const visibleResources = resources.filter(({ raw }) => {
+    if (secondary) return statusFilter === 'all' || raw.isGlobalEnabled === (statusFilter === 'enabled')
+    return sourceFilter === 'all' || getSkillSourceFilter(raw.source, raw.sourceUrl) === sourceFilter
+  })
+
+  const statusFilters = [
+    { value: 'all', label: t('common.all') },
+    { value: 'enabled', label: t('common.enabled') },
+    { value: 'disabled', label: t('library.config.tools.inactive_badge') }
+  ] as const
 
   const filters: Array<{ value: SkillSourceFilter; label: string }> = [
     { value: 'all', label: t('common.all') },
@@ -251,14 +253,27 @@ export function SkillCatalogView({
         </div>
       ) : (
         <>
-          <div className={secondary ? 'shrink-0 px-6 py-6' : 'shrink-0 px-6 pt-7 pb-4'}>
+          <div className={secondary ? 'shrink-0 px-6 pt-3 pb-4' : 'shrink-0 px-6 pt-7 pb-4'}>
             {secondary ? (
-              <div className="flex w-full items-center justify-between gap-4">
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <h1 className="truncate font-semibold text-xl">{t('workspace.skill_catalog.my_installed')}</h1>
-                  <span className="shrink-0 text-foreground-tertiary text-xs tabular-nums">{resources.length}</span>
+              <div className="flex w-full flex-wrap items-center justify-between gap-3">
+                <div
+                  role="tablist"
+                  aria-label={t('settings.mcp.filter.label')}
+                  className="flex min-w-0 flex-wrap gap-1">
+                  {statusFilters.map(({ value, label }) => (
+                    <Button
+                      key={value}
+                      role="tab"
+                      aria-selected={statusFilter === value}
+                      variant={statusFilter === value ? 'secondary' : 'ghost'}
+                      size="sm"
+                      onClick={() => setStatusFilter(value)}
+                      className="h-8 rounded-md px-3 font-normal">
+                      {label}
+                    </Button>
+                  ))}
                 </div>
-                <SkillCatalogHeaderActions controller={controller} showAdd={false} />
+                <SkillCatalogHeaderActions controller={controller} showAdd={false} showSearch={false} />
               </div>
             ) : (
               <>

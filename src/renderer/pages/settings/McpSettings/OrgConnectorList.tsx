@@ -1,6 +1,6 @@
-import { Check, Download, LoaderCircle } from 'lucide-react'
+import { Download, LoaderCircle } from 'lucide-react'
 import type { FC, ReactNode } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 // import { Badge } from '@cherrystudio/ui'
@@ -12,21 +12,21 @@ import { toast } from '@renderer/services/toast'
 import { cn } from '@renderer/utils/style'
 
 import { getConnectorFallbackStyle, getConnectorInitial } from './connectorAvatar'
+import { ConnectorInstalledMark } from './ConnectorInstalledMark'
 
 // [enterprise] T0 组织连接器目录：企业下发的直连型 SSE MCP，一键安装为本地 MCP 服务器
 interface OrgConnectorListProps {
+  search?: string
   variant?: 'settings' | 'catalog'
   toolbarStart?: ReactNode
 }
 
 // const OrgConnectorList: FC<OrgConnectorListProps> = ({ variant = 'catalog', toolbarStart }) => {
-const OrgConnectorList: FC<OrgConnectorListProps> = ({ variant = 'catalog' }) => {
+const OrgConnectorList: FC<OrgConnectorListProps> = ({ variant = 'catalog', search = '' }) => {
   const { t } = useTranslation()
   // const { connectors, loading, error, install, installing, refetch } = useOrgConnectors(variant === 'catalog')
   const { connectors, loading, error, install, installing, installedKeys } = useOrgConnectors(variant === 'catalog')
   const { refetch: refetchMcpServers } = useMcpServers()
-  // const [searchText, setSearchText] = useState('')
-  const [searchText] = useState('')
 
   const isCatalog = variant === 'catalog'
 
@@ -35,12 +35,12 @@ const OrgConnectorList: FC<OrgConnectorListProps> = ({ variant = 'catalog' }) =>
   }, [error, loading, refetchMcpServers])
 
   const filteredConnectors = useMemo(() => {
-    const keyword = searchText.trim().toLowerCase()
+    const keyword = search.trim().toLowerCase()
     if (!keyword) return connectors
     return connectors.filter(
       (c) => c.name.toLowerCase().includes(keyword) || c.description.toLowerCase().includes(keyword)
     )
-  }, [connectors, searchText])
+  }, [connectors, search])
 
   // 轮询安装状态太重；这里以「同名 MCP 服务器已存在」视为已安装（与内置列表的判定一致）
   // const isInstalled = (name: string) => mcpServers.some((s) => s.name === name)
@@ -131,13 +131,7 @@ const OrgConnectorList: FC<OrgConnectorListProps> = ({ variant = 'catalog' }) =>
                 </div>
                 <div className="absolute top-3.5 right-3 flex shrink-0 items-center justify-end gap-1">
                   {installed ? (
-                    <div
-                      className="inline-flex size-7 items-center justify-center rounded-md"
-                      aria-label={t('settings.skills.installed')}>
-                      <Check size={14} className="text-success" />
-                      {/* 已安装状态仅显示图标，避免重复文本占用卡片标题空间。
-                      {t('settings.skills.installed')} */}
-                    </div>
+                    <ConnectorInstalledMark label={t('settings.skills.installed')} />
                   ) : (
                     <Button
                       type="button"

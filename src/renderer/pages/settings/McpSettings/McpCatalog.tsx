@@ -35,7 +35,7 @@ const publicSubtabClassName =
 // MEA：连接器展示发现和我的 MCP；改为 true 可恢复扩展目录原实现。
 const showExtendedCatalog = false
 
-export default function McpCatalog() {
+export default function McpCatalog({ search = '' }: { search?: string }) {
   const { t } = useTranslation()
   const { mcpServers } = useMcpServers()
   const { status: accountStatus } = useOrgAccountSession()
@@ -103,12 +103,12 @@ export default function McpCatalog() {
             <>
               <TabsContent value="connectors" className="min-h-0">
                 <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
-                  <OrgConnectorList variant="catalog" />
+                  <OrgConnectorList variant="catalog" search={search} />
                 </Scrollbar>
               </TabsContent>
               <TabsContent value="external" className="min-h-0">
                 <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
-                  <ExternalKnowledgeConnectorList visit={externalVisit} />
+                  <ExternalKnowledgeConnectorList visit={externalVisit} search={search} />
                 </Scrollbar>
               </TabsContent>
             </>
@@ -164,7 +164,7 @@ export default function McpCatalog() {
       )}
 
       <TabsContent value="mine" className={catalogPanelClassName}>
-        <McpServersList variant="catalog" showTitle={false} />
+        <McpServersList variant="catalog" showTitle={false} search={search} showAdd={false} />
       </TabsContent>
 
       {/* MEA：服务商入口停用后不挂载详情弹窗，原逻辑保留。 */}
