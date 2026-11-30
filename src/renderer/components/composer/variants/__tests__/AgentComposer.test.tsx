@@ -1429,153 +1429,11 @@ describe('AgentComposer', () => {
 
     fireEvent.click(screen.getByText('select model 2'))
 
-    expect(mocks.updateModel).toHaveBeenCalledWith(
-      {
-        agentId: 'agent-1',
-        modelId: 'anthropic::claude-opus-4'
-      },
+    expect(mocks.updateSession).toHaveBeenCalledWith(
+      { id: 'session-1', model: 'anthropic::claude-opus-4' },
       { showSuccessToast: false }
     )
-  })
-
-  it('carries a local reasoning edit into a model update only while that edit is pending', () => {
-    mocks.updateAgent.mockImplementationOnce(() => new Promise(() => undefined))
-
-    render(
-      <AgentComposer
-        agentId="agent-1"
-        sessionId="session-1"
-        sendMessage={mocks.sendMessage}
-        stop={mocks.stop}
-        canChangeModel
-        isStreaming={false}
-      />
-    )
-
-    act(() => mocks.speedControlProps?.onReasoningEffortChange('high'))
-    fireEvent.click(screen.getByText('select model 2'))
-
-    expect(mocks.updateModel).toHaveBeenCalledWith(
-      {
-        agentId: 'agent-1',
-        modelId: 'anthropic::claude-opus-4',
-        reasoningEffort: 'high'
-      },
-      { showSuccessToast: false }
-    )
-  })
-
-  it('does not mistake an in-flight model update for a pending reasoning edit', () => {
-    mocks.updateModel.mockImplementation(() => new Promise(() => undefined))
-
-    render(
-      <AgentComposer
-        agentId="agent-1"
-        sessionId="session-1"
-        sendMessage={mocks.sendMessage}
-        stop={mocks.stop}
-        canChangeModel
-        isStreaming={false}
-      />
-    )
-
-    fireEvent.click(screen.getByText('select model 2'))
-    fireEvent.click(screen.getByText('select reasoning model'))
-
-    expect(mocks.updateModel).toHaveBeenLastCalledWith(
-      {
-        agentId: 'agent-1',
-        modelId: 'anthropic::claude-reasoning'
-      },
-      { showSuccessToast: false }
-    )
-  })
-
-  it('reconciles the session reasoning selection after the model update succeeds', async () => {
-    render(
-      <AgentComposer
-        agentId="agent-1"
-        sessionId="session-1"
-        sendMessage={mocks.sendMessage}
-        stop={mocks.stop}
-        canChangeModel
-        isStreaming={false}
-      />
-    )
-
-    act(() => mocks.speedControlProps?.onReasoningEffortChange('high'))
-    expect(mocks.speedControlProps?.reasoningEffort).toBe('high')
-
-    fireEvent.click(screen.getByText('select model 2'))
-
-    await waitFor(() => expect(mocks.speedControlProps?.reasoningEffort).toBe('default'))
-  })
-
-  it('keeps the session reasoning selection when the model update fails', async () => {
-    mocks.modelResult = {
-      ...model,
-      reasoning: {
-        controls: [{ kind: 'effort', values: ['low', 'high'] }],
-        selectableEfforts: ['low', 'high']
-      }
-    }
-    mocks.updateModel.mockResolvedValueOnce(undefined)
-
-    render(
-      <AgentComposer
-        agentId="agent-1"
-        sessionId="session-1"
-        sendMessage={mocks.sendMessage}
-        stop={mocks.stop}
-        canChangeModel
-        isStreaming={false}
-      />
-    )
-
-    act(() => mocks.speedControlProps?.onReasoningEffortChange('high'))
-
-    await act(async () => {
-      fireEvent.click(screen.getByText('select model 2'))
-      await Promise.resolve()
-    })
-
-    expect(mocks.speedControlProps?.reasoningEffort).toBe('high')
-  })
-
-  it('reconciles from the latest reasoning selection when it changes while the model update is pending', async () => {
-    mocks.modelResult = {
-      ...model,
-      reasoning: {
-        controls: [{ kind: 'effort', values: ['low', 'high'] }],
-        selectableEfforts: ['low', 'high']
-      }
-    }
-    let finishModelUpdate!: (value: object) => void
-    mocks.updateModel.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishModelUpdate = resolve
-        })
-    )
-
-    render(
-      <AgentComposer
-        agentId="agent-1"
-        sessionId="session-1"
-        sendMessage={mocks.sendMessage}
-        stop={mocks.stop}
-        canChangeModel
-        isStreaming={false}
-      />
-    )
-
-    act(() => mocks.speedControlProps?.onReasoningEffortChange('high'))
-    fireEvent.click(screen.getByText('select reasoning model'))
-    act(() => mocks.speedControlProps?.onReasoningEffortChange('low'))
-
-    await act(async () => finishModelUpdate({}))
-
-    expect(mocks.speedControlProps?.reasoningEffort).toBe('low')
+    expect(mocks.updateModel).not.toHaveBeenCalled()
   })
 
   it('reveals an external canonical reasoning update after the pending mutation settles', async () => {
@@ -1634,7 +1492,7 @@ describe('AgentComposer', () => {
 
     fireEvent.click(screen.getByText('select model 2'))
 
-    expect(mocks.updateModel).not.toHaveBeenCalled()
+    expect(mocks.updateSession).not.toHaveBeenCalled()
   })
 
   it('shows the configured custom provider name in the inline model label', async () => {

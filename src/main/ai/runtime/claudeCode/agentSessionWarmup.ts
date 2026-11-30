@@ -314,14 +314,15 @@ export async function deriveConnectionConfig(
   const session = agentSessionService.getById(sessionId)
   if (!session?.agentId) return unroutable
   const agent = agentService.getAgent(session.agentId)
-  if (!agent?.model) return unroutable
+  const effectiveModel = connectionModelId ?? session.model ?? agent?.model
+  if (!agent || !effectiveModel) return unroutable
   try {
     return {
       ok: true,
       config: await deriveConnectionConfigFromSnapshot(
         session,
         agent,
-        connectionModelId ?? agent.model,
+        effectiveModel,
         reasoningEffort,
         fastMode,
         selectedKnowledgeBaseIds,
@@ -377,7 +378,7 @@ async function deriveConnectionConfigFromSnapshot(
   if (!routeFacts) {
     const { baseUrl } = resolveEffectiveEndpoint(provider, model)
     // Same pinning semantics as the query-request builder (see its comment).
-    const pinSubModelsToPrimary = uniqueModelId !== agent.model
+    const pinSubModelsToPrimary = uniqueModelId !== (session.model ?? agent.model) && uniqueModelId !== agent.model
     routeFacts = deriveRouteFacts(
       provider,
       model,
@@ -409,7 +410,7 @@ async function deriveConnectionConfigFromSnapshot(
     // Persistent variable inputs rebuild the connection. Date/time variables intentionally remain
     // connection snapshots instead of invalidating this signature every turn.
     promptUserName: application.get('PreferenceService').get('app.user.name') || 'Unknown Username',
-    promptModelName: agent.modelName || null,
+    promptModelName: (uniqueModelId === agent.model ? agent.modelName : model.name) || null,
     browserEnabled: application.get('PreferenceService').get('app.browser.agent_control.enabled'),
     builtinRole: agent.configuration?.builtin_role ?? null,
     bootstrapCompleted: agent.configuration?.bootstrap_completed ?? null,
@@ -490,12 +491,12 @@ export async function buildClaudeCodeQueryRequestForAgentSession(
   if (!session?.agentId) return undefined
 
   const agent = agentService.getAgent(session.agentId)
-  if (!agent?.model) return undefined
+  const uniqueModelId = connectionModelId ?? session.model ?? agent?.model
+  if (!agent || !uniqueModelId) return undefined
   const linkedChannelSnapshot = resolveLinkedNotifyChannel(session.id, agent.id)
   const notificationContext = resolveAgentNotificationContext(session.id, agent.id, linkedChannelSnapshot)
   const mcpServerSnapshots = captureMcpServerSnapshots(agent.mcps)
 
-  const uniqueModelId = connectionModelId ?? agent.model
   const { providerId, modelId } = parseUniqueModelId(uniqueModelId)
   const provider = providerService.getByProviderId(providerId)
   const model = modelService.getByKey(providerId, modelId)
@@ -514,7 +515,7 @@ export async function buildClaudeCodeQueryRequestForAgentSession(
   // the old ANTHROPIC_MODEL but new sonnet/haiku defaults, or be forced onto the gateway by a sub-model
   // that now points at another provider. With no edit (or a turn-less connection) the latest sub-models
   // still apply.
-  const pinSubModelsToPrimary = uniqueModelId !== agent.model
+  const pinSubModelsToPrimary = uniqueModelId !== (session.model ?? agent.model) && uniqueModelId !== agent.model
   const planModel = pinSubModelsToPrimary ? undefined : agent.planModel
   const smallModel = pinSubModelsToPrimary ? undefined : agent.smallModel
   const route = await resolveClaudeCodeRuntimeRoute(
@@ -552,7 +553,7 @@ export async function buildClaudeCodeQueryRequestForAgentSession(
         fastMode: fastModeTransport === 'claude-code',
         effectiveLanguage
       },
-      agent
+      uniqueModelId === agent.model ? agent : { ...agent, model: uniqueModelId, modelName: model.name }
     ),
     route,
     fastModeTransport

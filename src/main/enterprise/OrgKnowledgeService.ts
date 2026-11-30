@@ -27,6 +27,7 @@ import {
   type OrgKnowledgeCollaborator,
   type OrgKnowledgeInvitationList,
   type OrgKnowledgeItemPage,
+  type OrgKnowledgeFileOperation,
   LegacyPreviewMetadataSchema,
   type OrgKnowledgeMember,
   type OrgKnowledgeMemberList,
@@ -74,6 +75,7 @@ import type {
 } from './JavaKnowledgeClient'
 import { uploadJavaKnowledgeFile } from './JavaKnowledgeUpload'
 import { requireEditableKnowledge, uploadKnowledgeSource } from './KnowledgeContentCommands'
+import { mutateKnowledgeFiles } from './KnowledgeFileCommands'
 import { KnowledgeInspection } from './KnowledgeInspection'
 import {
   captureKnowledgeSourceBindings,
@@ -177,6 +179,7 @@ export class OrgKnowledgeService {
   // MEA:enterprise-knowledge-page 取消分享期间同步占位：阻止 share/invite/createShareCode/syncApply/syncPreview 对同一 space 的并发写。
   private readonly unsharing = new Set<string>()
   private readonly sourceUploads = new Set<string>()
+  private readonly fileMutations = new Set<string>()
   private readonly autoSyncTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly automaticAdditions = new Map<string, { baseId: string; localBaseId: string; lease: Lease }>()
   private jobs!: Pick<JobManager, 'list'>
@@ -1064,6 +1067,42 @@ export class OrgKnowledgeService {
     return { ok: true }
   }
 
+  async mutateFiles(params: { baseId: string; fileIds: string[]; operation: OrgKnowledgeFileOperation }) {
+    const lease = this.acquireLease()
+    const baseId = this.decodeId(params.baseId, 'baseId')
+    const fileIds = params.fileIds.map((id) => this.decodeId(id, 'fileId'))
+    if (!fileIds.length || fileIds.length > 100 || new Set(fileIds).size !== fileIds.length)
+      throw new OrgKnowledgeError(E.ORGKB_BAD_INPUT, '文件批次无效')
+    const key = JSON.stringify([lease.issuerId, lease.userId, lease.tenantId, baseId])
+    if (this.fileMutations.has(key) || this.sourceUploads.has(key))
+      throw new OrgKnowledgeError(E.ORGKB_FORBIDDEN, t('enterprise.knowledge.content.busy'))
+    const client = this.javaKnowledge
+    const active = () => {
+      this.assertLease(lease)
+      if (this.disposed) throw new OrgKnowledgeError(E.ORGKB_UNAUTHORIZED, '组织账号会话不可用')
+      const recoveryKey = JSON.stringify([lease.issuerId, lease.userId, 'recovery', baseId])
+      if (this.unsharing.has(recoveryKey) || orgStateStore.getCloudRecovery(recoveryKey))
+        throw new OrgKnowledgeError(E.ORGKB_FORBIDDEN, '该云端库已进入恢复流程，不能维护资料')
+    }
+    this.fileMutations.add(key)
+    try {
+      const result = await mutateKnowledgeFiles(client, baseId, fileIds, params.operation, active)
+      return { ...result, files: result.files.map((file) => ({ ...file, fileId: encodeOrgId(file.fileId) })) }
+    } finally {
+      this.fileMutations.delete(key)
+    }
+  }
+
+  async fileProgress(params: { baseId: string; fileIds: string[] }) {
+    const lease = this.acquireLease()
+    const baseId = this.decodeId(params.baseId, 'baseId')
+    const fileIds = params.fileIds.map((id) => this.decodeId(id, 'fileId'))
+    const client = this.javaKnowledge
+    await requireEditableKnowledge(client, baseId, this.writeGuard(lease))
+    const progress = await this.checked(() => client.fileProgress(baseId, fileIds, this.writeGuard(lease)), lease)
+    return progress.map((file) => ({ ...file, fileId: encodeOrgId(file.fileId) }))
+  }
+
   /** MEA:enterprise-knowledge-page 原件上传由Space解析，不改变个人分享的预计算上传流程。 */
   async uploadSource(params: {
     baseId: string
@@ -1074,7 +1113,8 @@ export class OrgKnowledgeService {
     const id = this.decodeId(params.baseId, 'baseId')
     const parentId = params.parentId ? this.decodeId(params.parentId, 'parentId') : undefined
     const key = JSON.stringify([lease.issuerId, lease.userId, lease.tenantId, id])
-    if (this.sourceUploads.has(key))
+    // if (this.sourceUploads.has(key))
+    if (this.sourceUploads.has(key) || this.fileMutations.has(key))
       throw new OrgKnowledgeError(E.ORGKB_FORBIDDEN, t('enterprise.knowledge.content.busy'))
     this.sourceUploads.add(key)
     try {

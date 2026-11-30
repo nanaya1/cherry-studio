@@ -116,6 +116,33 @@ export const OrgKnowledgeItemPageSchema = z.strictObject({
 })
 export type OrgKnowledgeItemPage = z.infer<typeof OrgKnowledgeItemPageSchema>
 
+export const OrgKnowledgeFileProgressSchema = z.strictObject({
+  fileId: z.string(),
+  taskId: z.string().nullable(),
+  status: z.string(),
+  stage: z.string().nullable(),
+  progress: z.number().int().min(0).max(100).nullable(),
+  errorMessage: z.string().nullable(),
+  updateTime: z.string().nullable()
+})
+export type OrgKnowledgeFileProgress = z.infer<typeof OrgKnowledgeFileProgressSchema>
+
+export const OrgKnowledgeFileOperationSchema = z.enum(['delete', 'reparse'])
+export type OrgKnowledgeFileOperation = z.infer<typeof OrgKnowledgeFileOperationSchema>
+
+export const OrgKnowledgeFileBatchResultSchema = z.strictObject({
+  permissionLost: z.boolean(),
+  files: z.array(
+    z.strictObject({
+      fileId: z.string(),
+      status: z.enum(['submitted', 'deleted', 'skipped', 'failed', 'unknown', 'not_sent']),
+      reason: z.enum(['directory', 'no_original', 'busy', 'unknown_status']).optional(),
+      error: z.string().nullable()
+    })
+  )
+})
+export type OrgKnowledgeFileBatchResult = z.infer<typeof OrgKnowledgeFileBatchResultSchema>
+
 export const OrgKnowledgeChunkSchema = z.strictObject({
   id: z.string(),
   itemId: z.string(),

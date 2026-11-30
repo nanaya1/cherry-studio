@@ -17,6 +17,10 @@ interface DataSourcePanelHeaderProps {
   updatedAt: string
   onBulkReindex: () => void
   onBulkDelete: () => void
+  canBulkReindex?: boolean
+  canBulkDelete?: boolean
+  bulkReindexLabel?: string
+  bulkReindexDisabled?: boolean
   onAdd: (source: KnowledgeItemType) => void
   /** Adding is only meaningful at the base root; a drilled-in directory mirrors a read-only
    *  filesystem folder, so the entry is hidden there to avoid "add" silently landing at the root. */
@@ -35,6 +39,10 @@ const DataSourcePanelHeader = ({
   updatedAt,
   onBulkReindex,
   onBulkDelete,
+  canBulkReindex = true,
+  canBulkDelete = true,
+  bulkReindexLabel,
+  bulkReindexDisabled,
   onAdd,
   canAddSource = true,
   actions,
@@ -67,14 +75,18 @@ const DataSourcePanelHeader = ({
           ) : null}
         </span>
         <div className="flex shrink-0 items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onBulkReindex}>
-            <RefreshCw className="size-3.5" />
-            {t('knowledge.data_source.bulk.reindex')}
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={onBulkDelete}>
-            <Trash2 className="size-3.5" />
-            {t('knowledge.data_source.bulk.delete')}
-          </Button>
+          {canBulkReindex ? (
+            <Button type="button" variant="outline" size="sm" disabled={bulkReindexDisabled} onClick={onBulkReindex}>
+              <RefreshCw className="size-3.5" />
+              {bulkReindexLabel ?? t('knowledge.data_source.bulk.reindex')}
+            </Button>
+          ) : null}
+          {canBulkDelete ? (
+            <Button type="button" variant="outline" size="sm" onClick={onBulkDelete}>
+              <Trash2 className="size-3.5" />
+              {t('knowledge.data_source.bulk.delete')}
+            </Button>
+          ) : null}
         </div>
       </div>
     )

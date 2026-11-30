@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   closeConversationTabs: vi.fn(),
   toastError: vi.fn(),
   updateModel: vi.fn(),
+  updateSession: vi.fn(),
   preferenceValues: {} as Record<string, unknown>,
   agentModel: null as string | null,
   assistants: [{ id: 'assistant-1' }, { id: 'assistant-2' }],
@@ -233,6 +234,10 @@ vi.mock('@renderer/hooks/agent/useAgent', () => ({
   useUpdateAgent: () => ({ updateModel: mocks.updateModel })
 }))
 
+vi.mock('@renderer/hooks/agent/useSession', () => ({
+  useUpdateSession: () => ({ updateSession: mocks.updateSession })
+}))
+
 vi.mock('@renderer/hooks/resourceCatalog', () => ({
   useAgentMutationsById: () => ({ updateAgent: mocks.updateAgent }),
   useSkillMutationsById: () => ({ updateGlobalEnabled: mocks.updateGlobalEnabled })
@@ -347,6 +352,7 @@ beforeEach(() => {
   mocks.preferenceValues = { 'chat.default_model_id': 'provider:model' }
   mocks.agentModel = null
   mocks.updateModel.mockResolvedValue({ id: 'craftsman-agent' })
+  mocks.updateSession.mockResolvedValue({ id: 'session-1', model: 'provider::draft' })
   mocks.reuseOrCreateTopic.mockResolvedValue({ topic: { id: 'topic-1' } })
   mocks.reuseOrCreateSession.mockResolvedValue({
     session: { id: 'session-1' },
@@ -648,6 +654,26 @@ describe('NewTaskPage', () => {
     // MEA:new-task-draft-clearing 已受理发送即使同步失败，也要在清理后导航。
     act(() => ((mocks.chatProps?.onDraftCleared ?? mocks.agentProps?.onDraftCleared) as (() => void) | undefined)?.())
     expect(mocks.navigate).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the draft model on the first session before opening its stream', async () => {
+    mocks.agentModel = 'provider::default'
+    render(<NewTaskPage />)
+    act(() => (mocks.agentProps?.onDraftModelChange as (model: { id: string }) => void)({ id: 'provider::draft' }))
+    expect(mocks.updateSession).not.toHaveBeenCalled()
+    mocks.updateSession.mockImplementationOnce(async () => {
+      expect(mocks.streamOpen).not.toHaveBeenCalled()
+      return { id: 'session-1', model: 'provider::draft' }
+    })
+
+    await expect(
+      getAgentOnSend()(undefined, { body: { userMessageParts: [{ type: 'text', text: 'hello' }] } })
+    ).resolves.toBe(true)
+    expect(mocks.updateSession).toHaveBeenCalledWith(
+      { id: 'session-1', model: 'provider::draft' },
+      { showSuccessToast: false }
+    )
+    expect(mocks.updateModel).not.toHaveBeenCalled()
   })
 
   it.each([

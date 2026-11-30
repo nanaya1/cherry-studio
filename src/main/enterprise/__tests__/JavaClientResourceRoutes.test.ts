@@ -26,6 +26,8 @@ const knowledgeRoutes: [string, string, (client: JavaKnowledgeClient) => Promise
   ['POST', 'folder/add', (client) => client.createFolder(KNOWLEDGE_ID, '目录')],
   ['POST', 'file/edit', (client) => client.renameFile(KNOWLEDGE_ID, ITEM_ID, '新名称')],
   ['POST', 'file/remove', (client) => client.removeFile(KNOWLEDGE_ID, ITEM_ID)],
+  ['POST', 'file/reparse', (client) => client.reparseFile(KNOWLEDGE_ID, ITEM_ID, () => {})],
+  ['GET', 'file/progress', (client) => client.fileProgress(KNOWLEDGE_ID, [ITEM_ID], () => {})],
   ['POST', 'search', (client) => client.search({ knowledgeIds: [KNOWLEDGE_ID], query: '检索词' })],
   ['GET', 'share/page', (client) => client.listShares(KNOWLEDGE_ID)],
   ['POST', 'share/add', (client) => client.createShare(KNOWLEDGE_ID, { expireDays: null })],

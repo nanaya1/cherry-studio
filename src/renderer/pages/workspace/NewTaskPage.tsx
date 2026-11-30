@@ -26,6 +26,7 @@ import { usePersistCache } from '@renderer/data/hooks/useCache'
 import { useInvalidateCache, useQuery } from '@renderer/data/hooks/useDataApi'
 import { usePreference } from '@renderer/data/hooks/usePreference'
 import { useAgent, useUpdateAgent } from '@renderer/hooks/agent/useAgent'
+import { useUpdateSession } from '@renderer/hooks/agent/useSession'
 import { useAgentMutationsById, useSkillMutationsById } from '@renderer/hooks/resourceCatalog'
 import { useAgentSessionsSource, useAssistantTopicsSource } from '@renderer/hooks/resourceViewSources'
 import { useCloseConversationTabs, useCurrentTabId } from '@renderer/hooks/tab'
@@ -119,8 +120,11 @@ export default function NewTaskPage() {
   const [agentId, setAgentId] = useState<string | null>(null)
   const { agent, isLoading: agentLoading } = useAgent(agentId)
   const { updateModel } = useUpdateAgent()
+  const { updateSession } = useUpdateSession()
   const [defaultModelId] = usePreference('chat.default_model_id')
-  const { model: agentModel, isLoading: agentModelLoading } = useModelById(agent?.model)
+  const [draftModel, setDraftModel] = useState<{ agentId: string; modelId: UniqueModelId }>()
+  const draftModelId = draftModel?.agentId === agentId ? draftModel.modelId : undefined
+  const { model: agentModel, isLoading: agentModelLoading } = useModelById(draftModelId ?? agent?.model)
   const {
     skills: agentSkills,
     loading: agentSkillsLoading,
@@ -409,6 +413,19 @@ export default function NewTaskPage() {
           agentPlaceholderRef.current = { target, session }
           closeConversationTabs('agents', result.deletedDuplicateSessionIds)
         }
+        if ((session.model ?? null) !== (draftModelId ?? null)) {
+          const updated = await updateSession(
+            { id: session.id, model: draftModelId ?? null },
+            { showSuccessToast: false }
+          )
+          if (!isCurrent()) return false
+          if (!updated) {
+            agentInFlightRef.current = false
+            return false
+          }
+          session = updated
+          agentPlaceholderRef.current = { target, session }
+        }
         const ack: AiStreamOpenResponse = await ipcApi.request('ai.stream.open', {
           trigger: 'submit-message',
           topicId: buildAgentSessionTopicId(session.id),
@@ -445,10 +462,12 @@ export default function NewTaskPage() {
     [
       agentId,
       closeConversationTabs,
+      draftModelId,
       invalidateCache,
       navigate,
       reuseOrCreateSession,
       t,
+      updateSession,
       waitForAgentSeed,
       workspaceSource,
       workspaceTarget
@@ -596,6 +615,9 @@ export default function NewTaskPage() {
                     sessionOverride={{ workspace: agentWorkspace, workspaceId: agentWorkspaceId }}
                     resolvedAgent={agent}
                     resolvedModel={agentModel}
+                    onDraftModelChange={(model) => {
+                      if (agentId) setDraftModel({ agentId, modelId: model.id })
+                    }}
                     resolvedWorkspaceWarning={null}
                     sendMessage={handleAgentSend}
                     stop={async () => undefined}

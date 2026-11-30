@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import i18n from 'i18next'
 import type { ReactNode } from 'react'
@@ -98,7 +98,8 @@ it('公共文件失败状态悬浮显示服务端错误原文', async () => {
   const user = userEvent.setup()
   render(<OrgKnowledgeDetail base={base} owned={false} publicLibrary />)
   await screen.findByText(item.title)
-  await user.hover(await screen.findByText(i18n.t('knowledge.data_source.status.error')))
+  // await user.hover(await screen.findByText(i18n.t('knowledge.data_source.status.error')))
+  await user.hover(await screen.findByText(i18n.t('knowledge.org.status.failed')))
   expect(await screen.findByRole('tooltip')).toHaveTextContent(message)
   expect(document.querySelector('script')).toBeNull()
 })
@@ -232,6 +233,46 @@ describe('公共库分页浏览', () => {
 })
 
 describe('云端删除交互', () => {
+  it('知识管理员确认后重新解析，未保存原件时说明原因并禁用', async () => {
+    let submitted = false
+    request.mockImplementation(async (route) => {
+      if (route === 'enterprise.knowledge.items')
+        return { items: [{ ...item, hasOriginalFile: !submitted }], total: 1, nextCursor: null }
+      if (route === 'enterprise.knowledge.mutate_files') {
+        submitted = true
+        return { permissionLost: false, files: [{ fileId: item.fileId, status: 'submitted', error: null }] }
+      }
+      if (route === 'enterprise.knowledge.file_progress')
+        return [
+          {
+            fileId: item.fileId,
+            taskId: 'task',
+            status: 'succeeded',
+            stage: 'ready',
+            progress: 100,
+            errorMessage: null,
+            updateTime: null
+          }
+        ]
+      return { chunks: [] }
+    })
+    const user = userEvent.setup()
+    render(<OrgKnowledgeDetail base={{ ...base, editable: true, knowledgeRole: 2 }} owned={false} publicLibrary />)
+    await screen.findByText(item.title)
+    await user.click(screen.getByRole('button', { name: i18n.t('common.more') }))
+    await user.click(await screen.findByRole('menuitem', { name: i18n.t('knowledge.org.files.reparse') }))
+    expect(submitted).toBe(false)
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: i18n.t('knowledge.org.files.reparse') }))
+    expect(await screen.findByRole('region', { name: i18n.t('knowledge.org.files.results') })).toHaveTextContent(
+      i18n.t('knowledge.org.status.ready')
+    )
+    await within(screen.getByRole('grid')).findByText(item.title)
+    await user.click(screen.getByRole('button', { name: i18n.t('common.more') }))
+    expect(
+      await screen.findByRole('menuitem', { name: new RegExp(i18n.t('knowledge.org.files.no_original')) })
+    ).toHaveAttribute('aria-disabled', 'true')
+  })
   it('公共库知识管理员可上传和删除全部文件，但没有分享操作', async () => {
     const user = userEvent.setup()
     render(
@@ -279,9 +320,9 @@ describe('云端删除交互', () => {
   it('本人云端文件确认后删除，刷新列表并保留本机资料', async () => {
     let deleted = false
     request.mockImplementation(async (route) => {
-      if (route === 'enterprise.knowledge.delete_file') {
+      if (route === 'enterprise.knowledge.mutate_files') {
         deleted = true
-        return { ok: true }
+        return { permissionLost: false, files: [{ fileId: item.fileId, status: 'deleted', error: null }] }
       }
       if (route === 'enterprise.knowledge.items')
         return { items: deleted ? [] : [item], total: deleted ? 0 : 1, nextCursor: null }
@@ -292,11 +333,19 @@ describe('云端删除交互', () => {
     await screen.findByText(item.title)
     await user.click(screen.getByRole('button', { name: i18n.t('common.more') }))
     await user.click(await screen.findByRole('menuitem', { name: i18n.t('knowledge.data_source.actions.delete') }))
-    expect(request).not.toHaveBeenCalledWith('enterprise.knowledge.delete_file', expect.anything())
-    expect(await screen.findByText(i18n.t('knowledge.org.delete_file_notice'))).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalledWith('enterprise.knowledge.mutate_files', expect.anything())
+    expect(await screen.findByText(i18n.t('knowledge.org.files.delete_notice'))).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: i18n.t('common.delete') }))
-    await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument())
-    expect(request).toHaveBeenCalledWith('enterprise.knowledge.delete_file', { baseId: base.id, fileId: item.fileId })
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('row', { name: i18n.t('knowledge.data_source.table.open_row', { title: item.title }) })
+      ).not.toBeInTheDocument()
+    )
+    expect(request).toHaveBeenCalledWith('enterprise.knowledge.mutate_files', {
+      baseId: base.id,
+      operation: 'delete',
+      fileIds: [item.fileId]
+    })
     expect(request.mock.calls.some(([route]) => route === 'knowledge.delete_items')).toBe(false)
   })
 
@@ -304,9 +353,12 @@ describe('云端删除交互', () => {
     const secondItem = { ...item, id: 'orgkb:item2', title: '会议记录.pdf', fileId: 'orgkb:file2' }
     const deletedFileIds = new Set<string>()
     request.mockImplementation(async (route, input) => {
-      if (route === 'enterprise.knowledge.delete_file') {
-        deletedFileIds.add(input.fileId)
-        return { ok: true }
+      if (route === 'enterprise.knowledge.mutate_files') {
+        input.fileIds.forEach((fileId: string) => deletedFileIds.add(fileId))
+        return {
+          permissionLost: false,
+          files: input.fileIds.map((fileId: string) => ({ fileId, status: 'deleted', error: null }))
+        }
       }
       if (route === 'enterprise.knowledge.items') {
         const items = [item, secondItem].filter((entry) => !deletedFileIds.has(entry.fileId))
@@ -325,22 +377,28 @@ describe('云端删除交互', () => {
       await user.click(checkbox)
     }
     await user.click(screen.getByRole('button', { name: i18n.t('knowledge.data_source.bulk.delete') }))
-    expect(await screen.findByText(i18n.t('knowledge.org.delete_file_notice'))).toBeInTheDocument()
+    expect(await screen.findByText(i18n.t('knowledge.org.files.delete_notice'))).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: i18n.t('common.delete') }))
 
-    await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument())
-    expect(screen.queryByText(secondItem.title)).not.toBeInTheDocument()
-    expect(request).toHaveBeenCalledWith('enterprise.knowledge.delete_file', { baseId: base.id, fileId: item.fileId })
-    expect(request).toHaveBeenCalledWith('enterprise.knowledge.delete_file', {
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('row', { name: i18n.t('knowledge.data_source.table.open_row', { title: item.title }) })
+      ).not.toBeInTheDocument()
+    )
+    expect(
+      screen.queryByRole('row', { name: i18n.t('knowledge.data_source.table.open_row', { title: secondItem.title }) })
+    ).not.toBeInTheDocument()
+    expect(request).toHaveBeenCalledWith('enterprise.knowledge.mutate_files', {
       baseId: base.id,
-      fileId: secondItem.fileId
+      operation: 'delete',
+      fileIds: [item.fileId, secondItem.fileId]
     })
     expect(request.mock.calls.some(([route]) => route === 'knowledge.delete_items')).toBe(false)
   })
 
   it('服务端删除失败时保留文件', async () => {
     request.mockImplementation(async (route) => {
-      if (route === 'enterprise.knowledge.delete_file') throw new Error('permission denied')
+      if (route === 'enterprise.knowledge.mutate_files') throw new Error('permission denied')
       return { items: [item], total: 1, nextCursor: null }
     })
     const user = userEvent.setup()
@@ -349,9 +407,10 @@ describe('云端删除交互', () => {
     await user.click(screen.getByRole('button', { name: i18n.t('common.more') }))
     await user.click(await screen.findByRole('menuitem', { name: i18n.t('knowledge.data_source.actions.delete') }))
     await user.click(await screen.findByRole('button', { name: i18n.t('common.delete') }))
-    await waitFor(() => expect(request).toHaveBeenCalledWith('enterprise.knowledge.delete_file', expect.anything()))
-    expect(screen.getByText(item.title)).toBeInTheDocument()
-    expect(request.mock.calls.filter(([route]) => route === 'enterprise.knowledge.items')).toHaveLength(1)
+    await waitFor(() => expect(request).toHaveBeenCalledWith('enterprise.knowledge.mutate_files', expect.anything()))
+    expect(within(screen.getByRole('grid')).getByText(item.title)).toBeInTheDocument()
+    // 原请求计数只记录实现；失败后必须呈现未确认结果并允许核查。
+    expect(screen.getByText(i18n.t('knowledge.org.files.review_required'))).toBeInTheDocument()
   })
 
   it('非本人云端库隐藏删除操作', async () => {
@@ -575,7 +634,7 @@ describe('组织知识库只读详情', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByText(directory.title)).toBeInTheDocument()
-    expect(screen.getByText(item.title)).toBeInTheDocument()
+    expect(within(screen.getByRole('grid')).getByText(item.title)).toBeInTheDocument()
     expect(screen.queryByText(parentFile.title)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
   })
@@ -617,7 +676,7 @@ describe('组织知识库只读详情', () => {
       for (const resolve of pending)
         resolve({ items: [{ ...item, title: '迟到的子文件' }], total: 1, nextCursor: null })
     })
-    expect(screen.getByText(item.title)).toBeInTheDocument()
+    expect(within(screen.getByRole('grid')).getByText(item.title)).toBeInTheDocument()
     expect(screen.getByText(directory.title)).toBeInTheDocument()
     expect(screen.queryByText('迟到的子文件')).not.toBeInTheDocument()
   })

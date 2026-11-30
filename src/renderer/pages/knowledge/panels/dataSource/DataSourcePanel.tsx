@@ -19,6 +19,7 @@ import { usePreviewKnowledgeSource } from '../../hooks/usePreviewKnowledgeSource
 import type { KnowledgeFilePreviewTarget } from '../../types'
 import DataSourcePanelHeader from './DataSourcePanelHeader'
 import KnowledgeItemList from './KnowledgeItemList'
+import type { KnowledgeItemRowProps } from './KnowledgeItemRow'
 import { dataSourceTypeDisplayConfig } from './utils/models'
 import { canReindexKnowledgeItem } from './utils/selectors'
 
@@ -57,6 +58,9 @@ export interface DataSourcePanelProps {
   readOnly?: boolean
   allowAdd?: boolean
   allowDelete?: (item: KnowledgeItem) => boolean
+  reindexAction?: (item: KnowledgeItem) => KnowledgeItemRowProps['reindexAction']
+  bulkReindexLabel?: string
+  statusLabel?: (item: KnowledgeItem) => string | undefined
   deleteDescription?: string
   virtualize?: boolean
   toolbarActions?: ReactNode
@@ -182,6 +186,9 @@ const DataSourcePanelContent = ({
   onReindex,
   onReindexItems,
   readOnly = false,
+  reindexAction,
+  bulkReindexLabel,
+  statusLabel,
   allowAdd = !readOnly,
   allowDelete,
   deleteDescription,
@@ -268,7 +275,8 @@ const DataSourcePanelContent = ({
     // The main process rejects the whole batch when any selected item is still
     // indexing, which would also drop the failed ones the user wants to retry.
     // Skip them here instead, mirroring the row menu's own gate.
-    const reindexableItems = selectedItems.filter(canReindexKnowledgeItem)
+    // const reindexableItems = selectedItems.filter(canReindexKnowledgeItem)
+    const reindexableItems = reindexAction ? selectedItems : selectedItems.filter(canReindexKnowledgeItem)
     const skippedCount = selectedItems.length - reindexableItems.length
 
     if (reindexableItems.length === 0) {
@@ -286,7 +294,7 @@ const DataSourcePanelContent = ({
       toast.warning(t('knowledge.data_source.bulk.reindex_skipped', { count: skippedCount }))
     }
     setSelectedIds(new Set())
-  }, [items, onReindexItems, selectedIds, t])
+  }, [items, onReindexItems, selectedIds, t, reindexAction])
 
   const handleBulkDelete = useCallback(async () => {
     const itemIds = items.filter((item) => selectedIds.has(item.id)).map((item) => item.id)
@@ -355,6 +363,14 @@ const DataSourcePanelContent = ({
             updatedAt={updatedAt}
             onBulkReindex={handleBulkReindex}
             onBulkDelete={() => setIsBulkDeleteOpen(true)}
+            canBulkReindex={reindexAction ? items.some((item) => !!reindexAction(item)) : !readOnly}
+            bulkReindexDisabled={
+              reindexAction
+                ? !items.some((item) => selectedIds.has(item.id) && reindexAction(item)?.disabled === false)
+                : undefined
+            }
+            canBulkDelete={items.some((item) => allowDelete?.(item) ?? !readOnly)}
+            bulkReindexLabel={bulkReindexLabel}
             onAdd={handleAddSource}
             // canAddSource={canAddSource && !readOnly}
             canAddSource={canAddSource}
@@ -424,6 +440,9 @@ const DataSourcePanelContent = ({
             onReindex={onReindex}
             onViewChunks={handleItemClick}
             readOnly={readOnly}
+            selectable={!readOnly || items.some((item) => !!reindexAction?.(item) || allowDelete?.(item))}
+            reindexAction={reindexAction}
+            statusLabel={statusLabel}
             allowDelete={allowDelete}
             virtualize={virtualize}
           />

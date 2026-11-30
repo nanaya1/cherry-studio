@@ -32,6 +32,8 @@ export interface KnowledgeItemRowProps {
   canPreviewSource?: boolean
   readOnly?: boolean
   allowDelete?: boolean
+  reindexAction?: { label: string; disabled: boolean; reason?: string } | null
+  statusLabel?: string
 }
 
 /**
@@ -109,7 +111,9 @@ const KnowledgeItemRow = ({
   canActivate = true,
   canPreviewSource = true,
   readOnly = false,
-  allowDelete = !readOnly
+  allowDelete = !readOnly,
+  reindexAction,
+  statusLabel
 }: KnowledgeItemRowProps) => {
   const {
     i18n: { language },
@@ -162,11 +166,17 @@ const KnowledgeItemRow = ({
       })
     }
 
-    if (!readOnly && canReindex) {
+    // if (!readOnly && canReindex) {
+    // MEA:enterprise-knowledge-page 云端重新解析独立于本地重新索引权限。
+    if (reindexAction || (reindexAction === undefined && !readOnly && canReindex)) {
       items.push({
         type: 'item',
         id: 'reindex',
-        label: t('knowledge.data_source.actions.reindex'),
+        // label: t('knowledge.data_source.actions.reindex'),
+        label: reindexAction
+          ? [reindexAction.label, reindexAction.reason].filter(Boolean).join(' · ')
+          : t('knowledge.data_source.actions.reindex'),
+        enabled: !reindexAction?.disabled,
         icon: <RefreshCw className="size-3.5" />,
         onSelect: () => {
           void Promise.resolve(onReindex()).catch((error) => {
@@ -205,6 +215,7 @@ const KnowledgeItemRow = ({
     onReindex,
     onViewChunks,
     readOnly,
+    reindexAction,
     t
   ])
 
@@ -271,7 +282,8 @@ const KnowledgeItemRow = ({
               failureReason={failureReason}
               statusText={
                 <>
-                  {t(status.labelKey)}
+                  {/* {t(status.labelKey)} */}
+                  {statusLabel ?? t(status.labelKey)}
                   {item.status === 'embedding' ? <KnowledgeItemEmbeddingProgress itemId={item.id} /> : null}
                 </>
               }

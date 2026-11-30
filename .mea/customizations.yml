@@ -8,6 +8,23 @@ policy:
   require_tests: true
   preserve_original_code_by_comment: true
 customizations:
+  - id: enterprise-agent-session-model
+    title: 企业版 Agent 会话模型选择
+    owner: main
+    behavior: 交互式 Agent 会话持久化独立模型，未选择时沿用 Agent 默认模型；后台任务使用 Agent 默认模型。SQLite 迁移 0035 保留旧会话历史，删除模型时清空覆盖。企业自动模型绑定和授权沿用现有契约。
+    markers:
+      - MEA:enterprise-agent-session-model
+    touchpoints:
+      - migrations/sqlite-drizzle/0035_agent_session_model.sql
+      - src/main/data/services/AgentSessionService.ts
+      - src/main/ai/streamManager/context/AgentChatContextProvider.ts
+      - src/renderer/pages/agents/AgentChat.tsx
+      - src/renderer/components/composer/variants/AgentComposer.tsx
+    tests:
+      - src/main/ai/streamManager/context/__tests__/AgentChatContextProvider.test.ts
+      - src/main/data/services/__tests__/AgentSessionService.test.ts
+      - src/renderer/pages/agents/__tests__/AgentChatSettingsPanel.test.tsx
+      - src/renderer/components/composer/variants/__tests__/AgentComposer.test.tsx
   - id: external-knowledge-connectors
     title: 外部知识库显式查询与手动启停
     owner: main
@@ -231,6 +248,7 @@ customizations:
     tests:
       - src/main/data/db/__tests__/applyMigrations.test.ts
   - id: enterprise-knowledge-page
+    # 知识管理员逐项删除/重解析使用实时editable和身份租约，未知停止不重发；进度仅当前详情按需跟踪。
     # title: 企业知识库访问、原文预览、本地分享、列表菜单取消分享与手动同步
     # title: 企业知识库访问、原文预览、本地分享保留多层目录、列表菜单取消分享与手动同步
     title: 企业知识库云端管理、托管新增资料与取消恢复本地
@@ -259,6 +277,14 @@ customizations:
       - MEA:enterprise-knowledge-page
     touchpoints:
       - src/main/enterprise/KnowledgeContentCommands.ts
+      - src/main/enterprise/KnowledgeFileCommands.ts
+      - src/renderer/pages/knowledge/hooks/useKnowledgeFileOperations.ts
+      - src/renderer/pages/knowledge/components/KnowledgeFileOperations.tsx
+      - src/renderer/pages/knowledge/utils/fileOperationLabels.ts
+      - src/renderer/pages/knowledge/panels/dataSource/DataSourcePanel.tsx
+      - src/renderer/pages/knowledge/panels/dataSource/DataSourcePanelHeader.tsx
+      - src/renderer/pages/knowledge/panels/dataSource/KnowledgeItemList.tsx
+      - src/renderer/pages/knowledge/panels/dataSource/KnowledgeItemRow.tsx
       - src/main/enterprise/KnowledgeWebManagement.ts
       - src/renderer/pages/knowledge/components/KnowledgeSourceUpload.tsx
       - src/renderer/pages/knowledge/components/KnowledgeWebButton.tsx
@@ -309,6 +335,10 @@ customizations:
       - src/renderer/pages/knowledge/utils/sharing.ts
     tests:
       - src/main/enterprise/__tests__/KnowledgeContentCommands.test.ts
+      - src/main/enterprise/__tests__/KnowledgeFileCommands.test.ts
+      - src/main/enterprise/__tests__/JavaKnowledgeFileOperations.test.ts
+      - src/renderer/pages/knowledge/hooks/__tests__/useKnowledgeFileOperations.test.ts
+      - src/renderer/pages/knowledge/components/__tests__/KnowledgeFileOperations.test.tsx
       - src/main/enterprise/__tests__/KnowledgeWebManagement.test.ts
       - src/main/enterprise/__tests__/CloudKnowledgeRecovery.test.ts
       - src/main/enterprise/__tests__/OrgKnowledgeService.javaUpload.test.ts
