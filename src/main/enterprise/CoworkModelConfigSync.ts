@@ -107,7 +107,7 @@ function modelFields(model: JavaModelConfigModel, scope: string) {
   const functionCalling =
     typeof choice === 'boolean'
       ? choice
-      : (providerModel ?? presetModel)?.capabilities.includes(MODEL_CAPABILITY.FUNCTION_CALL)
+      : (providerModel ?? presetModel)?.capabilities?.includes(MODEL_CAPABILITY.FUNCTION_CALL)
   if (functionCalling) capabilities.push(MODEL_CAPABILITY.FUNCTION_CALL)
   return { name: model.name ?? model.id, endpointTypes: model.endpointTypes, capabilities }
 }
