@@ -10,6 +10,7 @@ import { and, asc, eq, inArray, type SQLWrapper } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
 
 import { application } from '@application'
+import { notifyDataApiDataChange } from '@data/dataApiDataChange'
 import { appStateTable } from '@data/db/schemas/appState'
 import { providerLogoFileRefTable } from '@data/db/schemas/fileRelations'
 import { userModelTable } from '@data/db/schemas/userModel'
@@ -1031,7 +1032,7 @@ class ProviderService {
   delete(providerId: string): void {
     assertManagedProviderMutationAllowed(providerId, `delete provider ${providerId}`)
 
-    const deletedModelCount = application.get('DbService').withWriteTx((tx) => {
+    const deletedModelIds = application.get('DbService').withWriteTx((tx) => {
       const [provider] = tx
         .select({
           providerId: userProviderTable.providerId,
@@ -1083,10 +1084,13 @@ class ProviderService {
         throw DataApiErrorFactory.notFound('Provider', providerId)
       }
 
-      return models.length
+      return models.map(({ id }) => id)
     })
 
-    if (deletedModelCount > 0) pinService.notifyPurged()
+    if (deletedModelIds.length > 0) {
+      pinService.notifyPurged()
+      notifyDataApiDataChange([{ endpoint: '/models', kind: 'membership', entityIds: deletedModelIds }])
+    }
 
     logger.info('Deleted provider', { providerId })
   }

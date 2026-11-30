@@ -70,6 +70,35 @@ describe('applyMigrations over a populated database', () => {
     rmSync(tempDir, { recursive: true, force: true })
   })
 
+  it('preserves existing session history and allows legacy message writes after adding session models', () => {
+    const baseline = baselineMigrationsFolder(join(tempDir, 'baseline'), '0035_agent_session_model')
+    applyMigrations(db, baseline)
+    sqlite.exec(`
+      INSERT INTO agent_workspace (id, name, path, order_key, created_at, updated_at)
+      VALUES ('workspace', 'Workspace', '/workspace', 'a0', 1000, 1000);
+      INSERT INTO agent_session (id, name, workspace_id, order_key, last_activity_at, created_at, updated_at)
+      VALUES ('session', 'Session', 'workspace', 'a0', 1000, 1000, 1000);
+    `)
+    const insertMessageSql = `
+      INSERT INTO agent_session_message (id, session_id, role, data, status, created_at, updated_at)
+      VALUES (?, 'session', 'user', '{"parts":[]}', 'success', 1000, 1000)
+    `
+    sqlite.prepare(insertMessageSql).run('old-message')
+
+    applyMigrations(db, resolveMigrationsPath())
+    expect(sqlite.prepare("SELECT model FROM agent_session WHERE id = 'session'").get()).toEqual({ model: null })
+    sqlite.prepare(insertMessageSql).run('new-message')
+
+    applyMigrations(db, baseline)
+    sqlite.prepare(insertMessageSql).run('rollback-message')
+    expect(sqlite.prepare('SELECT id FROM agent_session_message ORDER BY rowid').all()).toEqual([
+      { id: 'old-message' },
+      { id: 'new-message' },
+      { id: 'rollback-message' }
+    ])
+    expect(sqlite.pragma('foreign_key_check')).toEqual([])
+  })
+
   it('adds diagnostic history to a populated database and retains it after reopening', () => {
     applyMigrations(db, baselineMigrationsFolder(join(tempDir, 'baseline')))
     const now = Date.now()

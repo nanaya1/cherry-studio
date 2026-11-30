@@ -43,7 +43,7 @@ export function useAgentConversationBootstrap({
   const agentId = session?.agentId ?? null
   const { agent, isLoading: agentLoading } = useAgent(agentId)
   const hintedModelId = agentHint?.id === agentId ? agentHint.model : undefined
-  const modelId = agent ? agent.model : hintedModelId
+  const modelId = session?.model ?? (agent ? agent.model : hintedModelId)
   const { model, isLoading: modelLoading } = useModelById(modelId)
 
   const resources = useMemo<AgentConversationResources>(

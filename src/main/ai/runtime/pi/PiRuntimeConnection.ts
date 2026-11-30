@@ -319,7 +319,7 @@ export class PiRuntimeConnection implements AgentRuntimeConnection {
       const prompt = await buildAgentRuntimePrompt({
         workspacePath,
         agentDataPath,
-        agent,
+        agent: { ...agent, modelName: initialSnapshot.model.name },
         citationsGuidance,
         effectiveLanguage: initialSnapshot.effectiveLanguage
       })
@@ -381,7 +381,7 @@ export class PiRuntimeConnection implements AgentRuntimeConnection {
       this.mcpBridge = await buildMcpToolDefinitions(
         buildAgentMcpServers(
           session,
-          agent,
+          { ...agent, model: this.input.modelId },
           mountedServers,
           initialSnapshot.mcpServerSnapshots,
           linkedChannel,

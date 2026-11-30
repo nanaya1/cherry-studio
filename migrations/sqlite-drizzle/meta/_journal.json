@@ -245,6 +245,13 @@
       "when": 1792221325584,
       "tag": "0034_remote_knowledge_upgrade_repair",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796022915568,
+      "tag": "0035_agent_session_model",
+      "breakpoints": true
     }
   ],
   "version": "7"

@@ -1,8 +1,8 @@
 /**
  * DataApi-backed session queries and data mutations; lifecycle commands use IpcApi.
  *
- * Sessions are pure agent instances — only `id / agentId / name / description /
- * orderKey / timestamps` live here. For config (model / instructions /
+ * Sessions are agent instances — `id / agentId / model / name / description /
+ * orderKey / timestamps` live here. For Agent config (instructions /
  * configuration / ...) call {@link import('./useAgent').useAgent}
  * with `session.agentId`.
  */
@@ -102,6 +102,13 @@ export const useSession = (sessionId: string | null) => {
 
   useDataChange('/agent-sessions/:sessionId', (effects) => {
     if (sessionId && effects.some((effect) => !effect.entityIds || effect.entityIds.includes(sessionId))) {
+      void mutate()
+    }
+  })
+
+  useDataChange('/models', (effects) => {
+    const model = session?.model
+    if (sessionId && model && effects.some((effect) => !effect.entityIds || effect.entityIds.includes(model))) {
       void mutate()
     }
   })

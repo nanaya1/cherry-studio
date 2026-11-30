@@ -6,6 +6,7 @@ import { agentSessionTable } from '@data/db/schemas/agentSession'
 import type { AgentSessionMessageRow } from '@data/db/schemas/agentSessionMessage'
 import { agentWorkspaceTable } from '@data/db/schemas/agentWorkspace'
 import type { DbOrTx } from '@data/db/types'
+import type { UniqueModelId } from '@shared/data/types/model'
 
 import { agentSessionMessageService } from './AgentSessionMessageService'
 import { agentSessionService } from './AgentSessionService'
@@ -69,6 +70,7 @@ export class AgentSessionForkService {
     if (
       current.agent.type !== source.agent.type ||
       current.agent.id !== source.agent.id ||
+      current.session.model !== source.session.model ||
       current.workspace.id !== source.workspace.id ||
       current.workspace.path !== source.workspace.path ||
       JSON.stringify(current.messages) !== JSON.stringify(source.messages)
@@ -102,6 +104,7 @@ export class AgentSessionForkService {
         agentId: source.agent.id,
         name: `${baseName}${separator}(${number})`,
         description: source.session.description,
+        model: source.session.model as UniqueModelId | null,
         workspace:
           source.workspace.type === 'system' ? { type: 'system' } : { type: 'user', workspaceId: source.workspace.id }
       },

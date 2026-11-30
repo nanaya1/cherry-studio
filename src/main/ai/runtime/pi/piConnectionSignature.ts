@@ -69,11 +69,11 @@ export async function capturePiConnectionSnapshot(
 ): Promise<PiConnectionSnapshot> {
   const session = agentSessionService.getById(sessionId)
   const agent = agentService.getAgent(agentId)
-  if (!session?.agentId || session.agentId !== agentId || !agent?.model) {
+  const modelId = requestedModelId ?? session?.model ?? agent?.model
+  if (!session?.agentId || session.agentId !== agentId || !agent || !modelId) {
     throw new PiInvalidConnectionSnapshotError(`Invalid Pi session snapshot: ${sessionId}`)
   }
 
-  const modelId = requestedModelId ?? agent.model
   const parsed = parseUniqueModelId(modelId)
   const provider = providerService.getByProviderId(parsed.providerId)
   const model = modelService.getByKey(parsed.providerId, parsed.modelId)

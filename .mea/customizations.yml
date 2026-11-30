@@ -8,6 +8,23 @@ policy:
   require_tests: true
   preserve_original_code_by_comment: true
 customizations:
+  - id: enterprise-agent-session-model
+    title: 企业版 Agent 会话模型选择
+    owner: main
+    behavior: 交互式 Agent 会话持久化独立模型，未选择时沿用 Agent 默认模型；后台任务使用 Agent 默认模型。SQLite 迁移 0035 保留旧会话历史，删除模型时清空覆盖。企业自动模型绑定和授权沿用现有契约。
+    markers:
+      - MEA:enterprise-agent-session-model
+    touchpoints:
+      - migrations/sqlite-drizzle/0035_agent_session_model.sql
+      - src/main/data/services/AgentSessionService.ts
+      - src/main/ai/streamManager/context/AgentChatContextProvider.ts
+      - src/renderer/pages/agents/AgentChat.tsx
+      - src/renderer/components/composer/variants/AgentComposer.tsx
+    tests:
+      - src/main/ai/streamManager/context/__tests__/AgentChatContextProvider.test.ts
+      - src/main/data/services/__tests__/AgentSessionService.test.ts
+      - src/renderer/pages/agents/__tests__/AgentChatSettingsPanel.test.tsx
+      - src/renderer/components/composer/variants/__tests__/AgentComposer.test.tsx
   - id: external-knowledge-connectors
     title: 外部知识库显式查询与手动启停
     owner: main
