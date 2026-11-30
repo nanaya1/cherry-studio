@@ -61,6 +61,11 @@ vi.mock('@data/services/ProviderRegistryService', () => ({
   }
 }))
 
+vi.mock('@main/enterprise/CoworkModelConfigSync', () => ({
+  updateManagedModelFunctionCalling: (modelId: string, capabilities: string[]) =>
+    updateMock(XUELANG_PROVIDER_ID, modelId, { capabilities })
+}))
+
 import { modelHandlers } from '../models'
 
 const DISABLED_REASONING_PROFILE = { format: 'none', wire: { disabled: true } } as const
@@ -71,6 +76,29 @@ beforeEach(() => {
 
 describe('企业内置模型', () => {
   const params = { uniqueModelId: `${XUELANG_PROVIDER_ID}::managed-model` as const }
+
+  it('批量启停只接受当前仍获授权的模型', async () => {
+    const body = [{ uniqueModelId: params.uniqueModelId, patch: { isEnabled: false } }]
+    listMock.mockReturnValueOnce([{ id: params.uniqueModelId, isDeprecated: true }])
+    await expect(modelHandlers['/models'].PATCH({ body })).rejects.toMatchObject({ code: ErrorCode.NOT_FOUND })
+    expect(bulkUpdateMock).not.toHaveBeenCalled()
+
+    listMock.mockReturnValueOnce([{ id: params.uniqueModelId, isDeprecated: false }])
+    await modelHandlers['/models'].PATCH({ body })
+    expect(bulkUpdateMock).toHaveBeenCalledExactlyOnceWith([
+      { providerId: XUELANG_PROVIDER_ID, modelId: 'managed-model', patch: { isEnabled: false } }
+    ])
+  })
+
+  it('允许对已授权模型开关函数调用，保护其他能力', async () => {
+    const patch = { capabilities: ['reasoning', 'function-call'] }
+    listMock.mockReturnValue([{ id: params.uniqueModelId, isDeprecated: false, capabilities: ['reasoning'] }])
+    updateMock.mockReturnValueOnce({ id: params.uniqueModelId, ...patch })
+    await expect(modelHandlers['/models/:uniqueModelId*'].PATCH({ params, body: patch })).resolves.toMatchObject(patch)
+    await expect(
+      modelHandlers['/models/:uniqueModelId*'].PATCH({ params, body: { capabilities: ['function-call'] } })
+    ).rejects.toMatchObject({ code: ErrorCode.INVALID_OPERATION })
+  })
 
   it('只允许单项 PATCH 更新开关', async () => {
     const updated = { id: params.uniqueModelId, isEnabled: false }

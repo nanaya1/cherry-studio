@@ -24,9 +24,10 @@ interface ModelListSyncDrawerProps {
   staleModelCount?: number
   staleModelIds?: UniqueModelId[]
   onRetryLoadModels?: () => void | Promise<void>
-  onAddModels: (models: Model[]) => void | Promise<void>
-  onRemoveModels: (modelIds: UniqueModelId[]) => void | Promise<void>
+  onAddModels?: (models: Model[]) => void | Promise<void>
+  onRemoveModels?: (modelIds: UniqueModelId[]) => void | Promise<void>
   onCleanStaleModels?: () => void | Promise<void>
+  bulkToggleEnabled?: boolean
   onClose: () => void
 }
 
@@ -46,6 +47,7 @@ export default function ModelListSyncDrawer({
   onAddModels,
   onRemoveModels,
   onCleanStaleModels,
+  bulkToggleEnabled = false,
   onClose
 }: ModelListSyncDrawerProps) {
   const { t } = useTranslation()
@@ -76,11 +78,11 @@ export default function ModelListSyncDrawer({
 
   const handleBulkAction = useCallback(() => {
     if (isAllFilteredInProvider) {
-      void onRemoveModels(removableFilteredModelIds)
+      void onRemoveModels?.(removableFilteredModelIds)
       return
     }
 
-    void onAddModels(view.filteredModels.filter((model) => !localModelIds.has(model.id)))
+    void onAddModels?.(view.filteredModels.filter((model) => !localModelIds.has(model.id)))
   }, [
     isAllFilteredInProvider,
     localModelIds,
@@ -111,7 +113,7 @@ export default function ModelListSyncDrawer({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={loadErrorMessage ?? t('common.refresh')}
-                disabled={isLoading}
+                disabled={busy}
                 loading={isLoading}
                 className={modelSyncClasses.manageTitleErrorRetryButton}
                 onClick={() => void onRetryLoadModels?.()}>
@@ -135,23 +137,25 @@ export default function ModelListSyncDrawer({
               </Button>
             </Tooltip>
           ) : null}
-          <Tooltip content={bulkActionLabel} placement="top">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={bulkActionLabel}
-              disabled={
-                busy ||
-                view.filteredModels.length === 0 ||
-                (isAllFilteredInProvider && removableFilteredModelIds.length === 0)
-              }
-              className={modelSyncClasses.manageTitleActionButton}
-              onClick={handleBulkAction}>
-              {isAllFilteredInProvider ? <ListMinus className="size-4" /> : <ListPlus className="size-4" />}
-              <span>{bulkActionLabel}</span>
-            </Button>
-          </Tooltip>
+          {onAddModels && onRemoveModels && (
+            <Tooltip content={bulkActionLabel} placement="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={bulkActionLabel}
+                disabled={
+                  busy ||
+                  view.filteredModels.length === 0 ||
+                  (isAllFilteredInProvider && removableFilteredModelIds.length === 0)
+                }
+                className={modelSyncClasses.manageTitleActionButton}
+                onClick={handleBulkAction}>
+                {isAllFilteredInProvider ? <ListMinus className="size-4" /> : <ListPlus className="size-4" />}
+                <span>{bulkActionLabel}</span>
+              </Button>
+            </Tooltip>
+          )}
         </span>
       }
       bodyClassName="flex flex-col space-y-0 overflow-hidden pt-0"
@@ -165,8 +169,8 @@ export default function ModelListSyncDrawer({
         defaultModelIds={defaultModelIdSet}
         isLoading={isLoading}
         isApplying={isApplying}
-        onAddModels={onAddModels}
-        onRemoveModels={onRemoveModels}
+        onAddModels={bulkToggleEnabled ? undefined : onAddModels}
+        onRemoveModels={bulkToggleEnabled ? undefined : onRemoveModels}
       />
     </ProviderSettingsDrawer>
   )

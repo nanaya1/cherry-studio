@@ -1,3 +1,4 @@
+import { XUELANG_PROVIDER_ID } from '@shared/data/presets/xuelang'
 import type { Provider } from '@shared/data/types/provider'
 
 /**
@@ -21,7 +22,7 @@ export function getGroupedPresetIds(providers: Provider[]): Set<string> {
   const counts = new Map<string, number>()
   for (const provider of providers) {
     const preset = provider.presetProviderId
-    if (!preset) continue
+    if (!preset || provider.id === XUELANG_PROVIDER_ID) continue
     counts.set(preset, (counts.get(preset) ?? 0) + 1)
   }
   const grouped = new Set<string>()
@@ -47,7 +48,7 @@ export function groupProvidersByPreset(providers: Provider[]): ProviderListEntry
 
   for (const provider of providers) {
     const preset = provider.presetProviderId
-    if (preset && groupedPresets.has(preset)) {
+    if (provider.id !== XUELANG_PROVIDER_ID && preset && groupedPresets.has(preset)) {
       const existingIndex = groupIndexByPreset.get(preset)
       if (existingIndex === undefined) {
         groupIndexByPreset.set(preset, entries.length)

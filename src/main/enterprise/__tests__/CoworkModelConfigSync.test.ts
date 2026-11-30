@@ -13,7 +13,7 @@ import { XUELANG_PROVIDER_ID, XUELANG_PROVIDER_NAME } from '@shared/data/presets
 import { ENDPOINT_TYPE, MODEL_CAPABILITY } from '@shared/data/types/model'
 import { IpcChannel } from '@shared/IpcChannel'
 
-import { CoworkModelConfigSync } from '../CoworkModelConfigSync'
+import { CoworkModelConfigSync, updateManagedModelFunctionCalling } from '../CoworkModelConfigSync'
 import { OrgApiClient } from '../OrgApiClient'
 import type { OrgAuthManager } from '../OrgAuthManager'
 import type { JavaModelConfigSnapshot, OrgSession } from '../types'
@@ -29,8 +29,8 @@ vi.mock('@cherrystudio/provider-registry/node', () => ({
     loadProviderModels() {
       return []
     }
-    findModel() {
-      return null
+    findModel(modelId: string) {
+      return modelId === 'gpt-5.6-terra' ? { id: 'gpt-5-6-terra', capabilities: ['function-call'] } : null
     }
     findOverride() {
       return null
@@ -319,6 +319,7 @@ describe('CoworkModelConfigSync', () => {
     providerService.update(XUELANG_PROVIDER_ID, { name: '本地改名', isEnabled: false })
     providerService.updateApiKey(XUELANG_PROVIDER_ID, originalKey.id, { isEnabled: false })
     modelService.update(XUELANG_PROVIDER_ID, 'chat-model', { isEnabled: false })
+    updateManagedModelFunctionCalling('chat-model', [MODEL_CAPABILITY.FUNCTION_CALL])
     data.providers[0].apiKey = 'sk-rotated'
     data.providers[0].endpointConfigs[chat]!.baseUrl = 'https://new-models.test/v1'
     data.providers[0].models = [{ id: 'chat-model', name: '新名字', endpointTypes: [chat] }]
@@ -336,8 +337,32 @@ describe('CoworkModelConfigSync', () => {
       }
     ])
     expect(modelService.list({ providerId: XUELANG_PROVIDER_ID })).toMatchObject([
-      { id: originalModel.id, name: '新名字', isEnabled: false, isDeprecated: false }
+      {
+        id: originalModel.id,
+        name: '新名字',
+        isEnabled: false,
+        isDeprecated: false,
+        capabilities: [MODEL_CAPABILITY.FUNCTION_CALL]
+      }
     ])
+  })
+
+  it('已知模型默认开启函数调用，显式关闭后重新同步仍保持关闭', async () => {
+    seedXuelangProvider()
+    const data = snapshot()
+    data.providers[0].models = [{ id: 'gpt-5.6-terra', endpointTypes: [chat] }]
+    serve(data)
+    const { auth } = createAuth()
+    await sync.sync(auth)
+    expect(modelService.getByKey(XUELANG_PROVIDER_ID, 'gpt-5.6-terra').capabilities).toContain(
+      MODEL_CAPABILITY.FUNCTION_CALL
+    )
+
+    updateManagedModelFunctionCalling('gpt-5.6-terra', [])
+    await sync.sync(auth)
+    expect(modelService.getByKey(XUELANG_PROVIDER_ID, 'gpt-5.6-terra').capabilities).not.toContain(
+      MODEL_CAPABILITY.FUNCTION_CALL
+    )
   })
 
   it.each([true, false])('撤权再授予时记住开关（原本启用：%s），空快照仍显示服务商', async (isEnabled) => {

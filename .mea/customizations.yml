@@ -47,14 +47,18 @@ customizations:
   - id: enterprise-model-binding
     title: Cowork 登录后把模型配置同步进雪浪工匠服务商
     owner: main
-    behavior: Java 每次登录或恢复登录首次在线验证成功后仅尝试读取一次 /api/v1/client/model/config 完整快照，周期在线校验、网络恢复和授权通知不重复拉取；失败保留本身份旧配置且不阻断登录，下次登录重试。使用原始 token 头且禁止缓存和重定向。后端仅返回 coworkAutoBindEnabled=true 且授权有效的 Key；新建及历史 Key 默认关闭，开关不影响其他调用用途。快照写入内置雪浪工匠服务商（xuelang），不再按 Key 创建 cowork-auto-* 独立服务商；该服务商 OAuth 授权登录已移除，凭据完全来自登录用户。每条 Key 的本地 id 由后端配置 ID 的 SHA-256 摘要生成、label 固定 Cowork；服务端按当前身份下发完整列表并全量替换 Key 集合，切企业或撤权即时清理旧凭据。写 endpointConfigs（各 Key 地址按协议合并）、defaultChatEndpoint、isEnabled 和 authConfig（固定 api-key，覆盖 OAuth 遗留 token）；不覆盖显示名与预设归属。所有 Key 下发的 models 按真实 API 模型 ID 合并去重并全量同步到雪浪工匠：新增缺失模型、已下发模型恢复启用并按最新名称/协议/能力刷新、不再返回的模型停用（isEnabled=false、isDeprecated=true）但保留行与历史引用；能力只按 endpointTypes 推导（如 embeddings → 嵌入），不按名称猜工具/视觉/推理权限。快照为空则停用服务商、清空 Key 并停用全部模型，再次有 Key 时重新启用。租约校验拦截退出、授权变化及迟到响应，账号在线校验和资源授权监控独立保留。明文 Key 只进凭据存储，不写日志与通知载荷。Java及sub2api接口和开关代码已实现，管理Vue在API Keys创建及编辑弹窗提供自动绑定开关、列表展示开关状态，已完成受控桌面及手机验证；需手工迁移与部署，桌面完整链路待验收。
+    behavior: Java 每次登录或恢复登录首次在线验证成功后仅尝试读取一次 /api/v1/client/model/config 完整快照，周期在线校验、网络恢复和授权通知不重复拉取；失败保留本身份旧配置且不阻断登录，下次登录重试。使用原始 token 头且禁止缓存和重定向。后端仅返回 coworkAutoBindEnabled=true 且授权有效的 Key；新建及历史 Key 默认关闭，开关不影响其他调用用途。快照写入内置雪浪工匠服务商（xuelang），不再按 Key 创建 cowork-auto-* 独立服务商；该服务商 OAuth 授权登录已移除，凭据完全来自登录用户。每条 Key 的本地 id 由后端配置 ID 的 SHA-256 摘要生成、label 固定 Cowork；服务端按当前身份下发完整列表并全量替换 Key 集合，切企业或撤权即时清理旧凭据。写 endpointConfigs（各 Key 地址按协议合并）、defaultChatEndpoint、isEnabled 和 authConfig（固定 api-key，覆盖 OAuth 遗留 token）；不覆盖显示名与预设归属。所有 Key 下发的 models 按真实 API 模型 ID 合并去重并全量同步到雪浪工匠：新增缺失模型、已下发模型恢复启用并按最新名称/协议/能力刷新、不再返回的模型停用（isEnabled=false、isDeprecated=true）但保留行与历史引用；能力只按 endpointTypes 推导（如 embeddings → 嵌入），不按名称猜工具/视觉/推理权限。快照为空则停用服务商、清空 Key 并停用全部模型，再次有 Key 时重新启用。租约校验拦截退出、授权变化及迟到响应，账号在线校验和资源授权监控独立保留。明文 Key 只进凭据存储，不写日志与通知载荷。Java及sub2api接口和开关代码已实现，管理Vue在API Keys创建及编辑弹窗提供自动绑定开关、列表展示开关状态，已完成受控桌面及手机验证；需手工迁移与部署，桌面完整链路待验收。 桌面用户可对已授权模型单独开关函数调用，默认为本地模型预设的函数调用能力，未知模型默认关闭；用户显式选择优先，按登录身份和企业保留。 雪浪工匠沿用本地服务商拖动排序，服务商操作菜单保留模型备注。 设置页的同步模型按钮可显式刷新当前身份的完整快照，并沿用登录同步的租约检查、去重和失败保留策略。
     markers:
       - MEA:enterprise-model-binding
     touchpoints:
       - src/main/enterprise/JavaModelConfigClient.ts
       - src/main/enterprise/CoworkModelConfigSync.ts
+      - src/main/data/api/handlers/models.ts
+      - src/renderer/pages/settings/ProviderSettings/ProviderSpecific/XuelangManagedSettings.tsx
       - src/main/enterprise/OrgApiClient.ts
       - src/main/enterprise/EnterprisePlugin.ts
+      - src/main/ipc/handlers/enterprise.ts
+      - src/shared/ipc/schemas/enterprise.ts
       - src/main/enterprise/JavaResponseError.ts
       - src/main/enterprise/types.ts
       - src/renderer/hooks/useProvider.ts
@@ -70,7 +74,9 @@ customizations:
     tests:
       - src/main/enterprise/__tests__/JavaModelConfigClient.test.ts
       - src/main/enterprise/__tests__/CoworkModelConfigSync.test.ts
+      - src/main/data/api/handlers/__tests__/models.test.ts
       - src/main/enterprise/__tests__/EnterprisePlugin.test.ts
+      - src/renderer/pages/settings/ProviderSettings/__tests__/XuelangManagedSettings.test.tsx
       - src/renderer/hooks/__tests__/useProvider.dataChange.test.ts
       - src/renderer/services/__tests__/oauth.test.ts
       - src/main/ipc/handlers/__tests__/cherryin.test.ts

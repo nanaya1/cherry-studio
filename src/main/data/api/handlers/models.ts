@@ -9,6 +9,7 @@
 import { modelService } from '@data/services/ModelService'
 import { providerRegistryService } from '@data/services/ProviderRegistryService'
 import { loggerService } from '@logger'
+import { updateManagedModelFunctionCalling } from '@main/enterprise/CoworkModelConfigSync'
 import { DataApiErrorFactory, ErrorCode, isDataApiError } from '@shared/data/api/errors'
 import type { CreateModelDto } from '@shared/data/api/schemas/models'
 import {
@@ -24,7 +25,7 @@ import {
 import type { HandlersFor } from '@shared/data/api/types'
 import { SuccessStatus } from '@shared/data/api/types'
 import { XUELANG_PROVIDER_ID } from '@shared/data/presets/xuelang'
-import { isUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
+import { isUniqueModelId, MODEL_CAPABILITY, parseUniqueModelId } from '@shared/data/types/model'
 
 const logger = loggerService.withContext('DataApi:ModelHandlers')
 
@@ -118,8 +119,26 @@ export const modelHandlers: HandlersFor<ModelSchemas> = {
         ...parseOrValidationError(item.uniqueModelId),
         patch: item.patch
       }))
-      for (const { providerId } of items) {
-        assertModelsWritable(providerId, 'batch update models')
+      if (items.some(({ providerId }) => providerId === XUELANG_PROVIDER_ID)) {
+        if (
+          items.some(
+            ({ providerId, patch }) =>
+              providerId !== XUELANG_PROVIDER_ID ||
+              typeof patch.isEnabled !== 'boolean' ||
+              Object.keys(patch).length !== 1
+          )
+        ) {
+          assertModelsWritable(XUELANG_PROVIDER_ID, 'batch update models')
+        }
+        const authorized = new Set(
+          modelService
+            .list({ providerId: XUELANG_PROVIDER_ID })
+            .filter((model) => !model.isDeprecated)
+            .map((model) => model.id)
+        )
+        for (const { uniqueModelId } of parsed) {
+          if (!authorized.has(uniqueModelId)) throw DataApiErrorFactory.notFound('Model', uniqueModelId)
+        }
       }
       return modelService.bulkUpdate(items)
     },
@@ -144,14 +163,25 @@ export const modelHandlers: HandlersFor<ModelSchemas> = {
     PATCH: async ({ params, body }) => {
       const { providerId, modelId } = parseOrValidationError(params.uniqueModelId)
       const parsed = UpdateModelSchema.parse(body)
-      if (typeof parsed.isEnabled !== 'boolean' || Object.keys(parsed).length !== 1) {
-        assertModelsWritable(providerId, 'update model')
-      }
       if (providerId === XUELANG_PROVIDER_ID) {
+        if (Object.keys(parsed).length !== 1 || (parsed.isEnabled === undefined && !parsed.capabilities)) {
+          assertModelsWritable(providerId, 'update model')
+        }
         const authorized = modelService
           .list({ providerId })
-          .some((model) => model.id === params.uniqueModelId && !model.isDeprecated)
+          .find((model) => model.id === params.uniqueModelId && !model.isDeprecated)
         if (!authorized) throw DataApiErrorFactory.notFound('Model', params.uniqueModelId)
+        if (parsed.capabilities) {
+          const current = authorized.capabilities.filter((capability) => capability !== MODEL_CAPABILITY.FUNCTION_CALL)
+          const proposed = parsed.capabilities.filter((capability) => capability !== MODEL_CAPABILITY.FUNCTION_CALL)
+          if (current.length !== proposed.length || current.some((capability) => !proposed.includes(capability))) {
+            assertModelsWritable(providerId, 'update model')
+          }
+          const capabilities = parsed.capabilities.includes(MODEL_CAPABILITY.FUNCTION_CALL)
+            ? [...current, MODEL_CAPABILITY.FUNCTION_CALL]
+            : current
+          return updateManagedModelFunctionCalling(modelId, capabilities)
+        }
       }
       return modelService.update(providerId, modelId, parsed)
     },

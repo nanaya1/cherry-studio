@@ -7,10 +7,8 @@ import { useReorder } from '@data/hooks/useReorder'
 import ConfirmActionPopup from '@renderer/components/popups/ConfirmActionPopup'
 import { useModels } from '@renderer/hooks/useModel'
 import { useProviders } from '@renderer/hooks/useProvider'
-import ProviderListItem from '@renderer/pages/settings/ProviderSettings/components/ProviderListItem'
 import { providerListClasses } from '@renderer/pages/settings/ProviderSettings/primitives/ProviderSettingsPrimitives'
 import {
-  getFancyProviderName,
   isProviderPresetInstanceSource,
   matchKeywordsInProvider
 } from '@renderer/pages/settings/ProviderSettings/utils/providerDisplay'
@@ -294,20 +292,10 @@ export default function ProviderList({
   )
 
   const renderProviderItem = (provider: Provider, _index: number, state: ProviderListContentItemState) => {
-    const showManagementActions = (providerCounts.get(provider.id) ?? 0) > 1 || canManageProvider(provider)
+    const managed = provider.id === XUELANG_PROVIDER_ID
+    const showManagementActions =
+      !managed && ((providerCounts.get(provider.id) ?? 0) > 1 || canManageProvider(provider))
     const selected = provider.id === selectedProviderId
-    if (provider.id === XUELANG_PROVIDER_ID) {
-      return (
-        <div className="w-full" ref={(element) => setProviderItemRef(provider.id, element)}>
-          <ProviderListItem
-            provider={{ ...provider, name: getFancyProviderName(provider) }}
-            selected={selected}
-            dragging={false}
-            onClick={() => onSelectProvider(provider.id)}
-          />
-        </div>
-      )
-    }
 
     return (
       <ProviderListItemWithContextMenu
@@ -319,6 +307,7 @@ export default function ProviderList({
         onEdit={() => openProviderEditorForEdit(provider)}
         onDelete={() => handleDeleteProvider(provider.id)}
         onDuplicate={
+          !managed &&
           provider.presetProviderId &&
           provider.presetProviderId !== XUELANG_PROVIDER_ID &&
           !groupedPresetIds.has(provider.presetProviderId)

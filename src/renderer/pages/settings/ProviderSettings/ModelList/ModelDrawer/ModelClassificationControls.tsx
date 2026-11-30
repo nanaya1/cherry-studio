@@ -12,6 +12,8 @@ import type { ModelCapabilityToggle, ModelClassificationState, ModelInputModalit
 interface ModelClassificationControlsProps {
   value: ModelClassificationState
   hasChanges?: boolean
+  functionCallingOnly?: boolean
+  disabled?: boolean
   onPrimaryTypeChange: (type: ModelPrimaryType) => void
   onCapabilityToggle: (capability: ModelCapabilityToggle) => void
   onInputModalityToggle: (modality: ModelInputModality) => void
@@ -47,11 +49,13 @@ const optionButtonClassName = 'h-7 min-h-7 gap-1.5 rounded-md px-2.5 text-xs fon
 function OptionButton<T extends string>({
   option,
   selected,
-  onClick
+  onClick,
+  disabled
 }: {
   option: ClassificationOption<T>
   selected: boolean
   onClick: () => void
+  disabled?: boolean
 }) {
   const { t } = useTranslation()
   const Icon = option.icon
@@ -62,6 +66,7 @@ function OptionButton<T extends string>({
       variant={selected ? 'secondary' : 'outline'}
       size="sm"
       aria-pressed={selected}
+      disabled={disabled}
       className={cn(optionButtonClassName, selected && 'border border-border text-foreground')}
       onClick={onClick}>
       <Icon aria-hidden />
@@ -73,12 +78,31 @@ function OptionButton<T extends string>({
 export function ModelClassificationControls({
   value,
   hasChanges = false,
+  functionCallingOnly = false,
+  disabled,
   onPrimaryTypeChange,
   onCapabilityToggle,
   onInputModalityToggle,
   onReset
 }: ModelClassificationControlsProps) {
   const { t } = useTranslation()
+
+  const capabilities = (
+    <div className="space-y-2" role="group" aria-label={t('settings.models.add.capabilities.label')}>
+      <div className={drawerClasses.fieldTitle}>{t('settings.models.add.capabilities.label')}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        {MODEL_CAPABILITY_OPTIONS.map((option) => (
+          <OptionButton
+            key={option.value}
+            option={option}
+            selected={value.capabilities.has(option.value)}
+            disabled={disabled || (functionCallingOnly && option.value !== MODEL_CAPABILITY.FUNCTION_CALL)}
+            onClick={() => onCapabilityToggle(option.value)}
+          />
+        ))}
+      </div>
+    </div>
+  )
 
   return (
     <div className="space-y-4">
@@ -105,25 +129,14 @@ export function ModelClassificationControls({
               key={option.value}
               option={option}
               selected={value.primaryType === option.value}
+              disabled={functionCallingOnly}
               onClick={() => onPrimaryTypeChange(option.value)}
             />
           ))}
         </div>
       </div>
 
-      <div className="space-y-2" role="group" aria-label={t('settings.models.add.capabilities.label')}>
-        <div className={drawerClasses.fieldTitle}>{t('settings.models.add.capabilities.label')}</div>
-        <div className="flex flex-wrap items-center gap-2">
-          {MODEL_CAPABILITY_OPTIONS.map((option) => (
-            <OptionButton
-              key={option.value}
-              option={option}
-              selected={value.capabilities.has(option.value)}
-              onClick={() => onCapabilityToggle(option.value)}
-            />
-          ))}
-        </div>
-      </div>
+      {capabilities}
 
       <div className="space-y-2" role="group" aria-label={t('settings.models.add.input_modalities.label')}>
         <div className={drawerClasses.fieldTitle}>{t('settings.models.add.input_modalities.label')}</div>
@@ -133,6 +146,7 @@ export function ModelClassificationControls({
               key={option.value}
               option={option}
               selected={value.inputModalities.has(option.value)}
+              disabled={functionCallingOnly}
               onClick={() => onInputModalityToggle(option.value)}
             />
           ))}

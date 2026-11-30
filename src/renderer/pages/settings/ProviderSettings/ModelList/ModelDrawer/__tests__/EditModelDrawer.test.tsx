@@ -121,6 +121,29 @@ interface PricingModelOptions {
   inputTokenTiers?: NonNullable<NonNullable<Model['pricing']>['inputTokenTiers']>
 }
 
+it('reuses the capability button for managed models and only patches tool calling', async () => {
+  useProviderMock.mockReturnValue({ provider: { id: 'xuelang' } })
+  updateModelMock.mockResolvedValue(undefined)
+  const model: Model = {
+    ...makePricingModel(),
+    id: 'xuelang::gpt-5.6-terra',
+    providerId: 'xuelang',
+    capabilities: ['reasoning']
+  }
+
+  render(<EditModelDrawer providerId="xuelang" open model={model} managed onClose={vi.fn()} />)
+  const tool = screen.getByRole('button', { name: 'models.type.function_calling' })
+  expect(tool).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByRole('button', { name: 'models.type.reasoning' })).toBeDisabled()
+  expect(screen.getAllByRole('textbox').length).toBeGreaterThan(0)
+  for (const textbox of screen.getAllByRole('textbox')) expect(textbox).toBeDisabled()
+  await userEvent.click(tool)
+  await waitFor(() => expect(tool).toHaveAttribute('aria-pressed', 'true'))
+  expect(updateModelMock).toHaveBeenLastCalledWith('xuelang', 'gpt-5.6-terra', {
+    capabilities: ['reasoning', 'function-call']
+  })
+})
+
 function makePricingModel({
   cacheReadPrice,
   cacheWritePrice = 3.75,

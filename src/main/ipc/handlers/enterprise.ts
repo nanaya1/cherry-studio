@@ -29,6 +29,7 @@ export const enterpriseHandlers: IpcHandlersFor<typeof enterpriseRequestSchemas>
     await application.get('EnterprisePlugin').connectors.installResource(resourceKey)
     return { ok: true }
   },
+  'enterprise.models.sync': async () => application.get('EnterprisePlugin').syncCoworkModelConfig(),
   'enterprise.status.get': async () => application.get('EnterprisePlugin').auth.getStatus(),
   'enterprise.verification.get': async () => application.get('EnterprisePlugin').auth.getVerificationStatus(),
   'enterprise.verification.retry': async () => {

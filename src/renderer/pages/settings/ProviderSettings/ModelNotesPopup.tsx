@@ -35,7 +35,7 @@ const PopupContainer: FC<Props> = ({ providerId, open, resolve }) => {
   const handleSave = async () => {
     setSaving(true)
     try {
-      await updateProvider({ providerSettings: { ...provider?.settings, notes } })
+      await updateProvider({ providerSettings: { notes } })
       resolve({})
     } catch {
       toast.error(t('blocks.edit.save.failed.label'))

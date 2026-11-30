@@ -15,12 +15,36 @@ interface ProviderModelPullReconcileProps {
   guideVersion?: number
 }
 
+export function ModelSyncButton({
+  disabled,
+  loading,
+  onClick
+}: {
+  disabled: boolean
+  loading: boolean
+  onClick: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className={modelListClasses.fetchActionButton}
+      disabled={disabled || loading}
+      loading={loading}
+      onClick={onClick}>
+      {loading ? null : <RefreshCw className={modelListClasses.toolbarDesignIcon} />}
+      <span>{t('settings.models.toolbar.pull_short')}</span>
+    </Button>
+  )
+}
+
 const ProviderModelPullReconcile: React.FC<ProviderModelPullReconcileProps> = ({
   providerId,
   disabled,
   guideVersion = 0
 }) => {
-  const { t } = useTranslation()
   const pullReconcile = useProviderModelPullReconcile(providerId)
   const [showPullGuide, setShowPullGuide] = useState(false)
   const pullGuideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -63,17 +87,7 @@ const ProviderModelPullReconcile: React.FC<ProviderModelPullReconcileProps> = ({
             <ArrowRight className="size-4" strokeWidth={2.5} />
           </span>
         ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={modelListClasses.fetchActionButton}
-          disabled={disabled || pullReconcile.isBusy}
-          loading={pullReconcile.isBusy}
-          onClick={openPullReconcile}>
-          {pullReconcile.isBusy ? null : <RefreshCw className={modelListClasses.toolbarDesignIcon} />}
-          <span>{t('settings.models.toolbar.pull_short')}</span>
-        </Button>
+        <ModelSyncButton disabled={disabled} loading={pullReconcile.isBusy} onClick={openPullReconcile} />
       </ButtonGroupItem>
       <ModelListSyncDrawer
         open={pullReconcile.pullReconcileDrawerOpen}

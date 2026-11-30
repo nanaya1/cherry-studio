@@ -159,32 +159,31 @@ describe('providerHandlers', () => {
         '删除 Key',
         () => providerHandlers['/providers/:providerId/api-keys/:keyId'].DELETE({ params: keyParams }),
         deleteApiKeyMock
-      ],
-      [
-        '单项排序',
-        () =>
-          providerHandlers['/providers/:id/order'].PATCH({
-            params: { id: XUELANG_PROVIDER_ID },
-            body: { position: 'last' }
-          }),
-        moveMock
-      ],
-      [
-        '混合批量排序',
-        () =>
-          providerHandlers['/providers/order:batch'].PATCH({
-            body: {
-              moves: [
-                { id: 'openai', anchor: { position: 'first' } },
-                { id: XUELANG_PROVIDER_ID, anchor: { position: 'last' } }
-              ]
-            }
-          }),
-        reorderMock
       ]
     ] as const)('拒绝%s且不写入', async (_operation, run, write) => {
       await expect(run()).rejects.toMatchObject({ code: ErrorCode.INVALID_OPERATION })
       expect(write).not.toHaveBeenCalled()
+    })
+
+    it('允许更新备注和拖动顺序，拒绝混入其他设置', async () => {
+      const notes = { providerSettings: { notes: 'local notes' } }
+      await providerHandlers['/providers/:providerId'].PATCH({ params, body: notes })
+      expect(updateMock).toHaveBeenCalledExactlyOnceWith(XUELANG_PROVIDER_ID, notes)
+      await expect(
+        providerHandlers['/providers/:providerId'].PATCH({
+          params,
+          body: { providerSettings: { notes: 'local notes', extraHeaders: { example: 'value' } } }
+        })
+      ).rejects.toMatchObject({ code: ErrorCode.INVALID_OPERATION })
+
+      const moves = [{ id: XUELANG_PROVIDER_ID, anchor: { position: 'last' as const } }]
+      await providerHandlers['/providers/order:batch'].PATCH({ body: { moves } })
+      expect(reorderMock).toHaveBeenCalledExactlyOnceWith(moves)
+      await providerHandlers['/providers/:id/order'].PATCH({
+        params: { id: XUELANG_PROVIDER_ID },
+        body: { position: 'first' }
+      })
+      expect(moveMock).toHaveBeenCalledExactlyOnceWith(XUELANG_PROVIDER_ID, { position: 'first' })
     })
   })
 

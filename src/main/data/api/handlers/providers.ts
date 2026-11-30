@@ -59,8 +59,12 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
 
     PATCH: async ({ params, body }) => {
       const parsed = UpdateProviderSchema.parse(body)
-      assertProviderToggleOnly(params.providerId, parsed, 'update provider')
-      if (params.providerId === XUELANG_PROVIDER_ID && !hasCurrentXuelangSnapshot()) {
+      const notesOnly =
+        Object.keys(parsed).length === 1 &&
+        typeof parsed.providerSettings?.notes === 'string' &&
+        Object.keys(parsed.providerSettings).length === 1
+      if (!notesOnly) assertProviderToggleOnly(params.providerId, parsed, 'update provider')
+      if (params.providerId === XUELANG_PROVIDER_ID && !notesOnly && !hasCurrentXuelangSnapshot()) {
         throw DataApiErrorFactory.invalidOperation('update provider', 'No account configuration has been synchronized')
       }
       return providerService.update(params.providerId, parsed)
@@ -146,7 +150,6 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
   '/providers/:id/order': {
     PATCH: async ({ params, body }) => {
       const parsed = OrderRequestSchema.parse(body)
-      assertProviderWritable(params.id, 'move provider')
       providerService.move(params.id, parsed)
       return undefined
     }
@@ -155,9 +158,6 @@ export const providerHandlers: HandlersFor<ProviderSchemas> = {
   '/providers/order:batch': {
     PATCH: async ({ body }) => {
       const parsed = OrderBatchRequestSchema.parse(body)
-      for (const { id } of parsed.moves) {
-        assertProviderWritable(id, 'move provider')
-      }
       providerService.reorder(parsed.moves)
       return undefined
     }

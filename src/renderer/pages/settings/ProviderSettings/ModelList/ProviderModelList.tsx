@@ -35,7 +35,7 @@ const ProviderModelList: React.FC<ProviderModelListProps> = ({
   const [groupExpansionCommand, setGroupExpansionCommand] = useState({ expanded: true, version: 0 })
   const modelList = useProviderModelList({
     providerId,
-    disabled: disabled || Boolean(managed),
+    disabled,
     managedScope: managed
   })
   const providerMeta = useProviderMeta(providerId)
@@ -106,14 +106,13 @@ const ProviderModelList: React.FC<ProviderModelListProps> = ({
           onContinueApiSetup={!managed && showContinueApiSetup ? onContinueApiSetup : undefined}
         />
       </div>
-      {!managed && (
-        <EditModelDrawer
-          providerId={providerId}
-          open={modelList.editDrawer.open}
-          model={modelList.editDrawer.model}
-          onClose={modelList.editDrawer.onClose}
-        />
-      )}
+      <EditModelDrawer
+        providerId={providerId}
+        open={modelList.editDrawer.open}
+        model={modelList.editDrawer.model}
+        onClose={modelList.editDrawer.onClose}
+        managed={Boolean(managed)}
+      />
     </>
   )
 }

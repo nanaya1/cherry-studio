@@ -9,6 +9,19 @@ import type { ApiKeyEntry, Provider } from '@shared/data/types/provider'
 
 import XuelangManagedSettings from '../ProviderSpecific/XuelangManagedSettings'
 
+const { request } = vi.hoisted(() => ({ request: vi.fn() }))
+vi.mock('@renderer/ipc', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ipcApi: { request }
+}))
+vi.mock('@renderer/services/toast', () => ({
+  toast: { error: vi.fn() }
+}))
+vi.mock('@cherrystudio/ui', async (importOriginal) => {
+  const ui = await importOriginal<typeof import('@cherrystudio/ui')>()
+  return { ...ui }
+})
+
 vi.mock('@renderer/components/VirtualList', () => ({
   DynamicVirtualList: ({ list, children, getItemKey }: any) => (
     <div>
@@ -23,11 +36,13 @@ vi.mock('../primitives/ProviderSettingsDrawer', () => ({
   default: ({
     children,
     footer,
+    titleActions,
     open,
     onClose
   }: {
     children: ReactNode
     footer: ReactNode
+    titleActions: ReactNode
     open: boolean
     onClose: () => void
   }) =>
@@ -37,6 +52,7 @@ vi.mock('../primitives/ProviderSettingsDrawer', () => ({
         onKeyDown={(event) => {
           if (event.key === 'Escape') onClose()
         }}>
+        {titleActions}
         {children}
         {footer}
       </div>
@@ -105,6 +121,7 @@ const noUsableKey = /No usable API key|无可用 API Key/
 
 describe('企业雪浪工匠设置', () => {
   beforeEach(() => {
+    request.mockReset()
     trigger.mockReset().mockResolvedValue(undefined)
     mockUseMutation.mockImplementation((method, path) => ({
       trigger: (args) => trigger(method, path, args),
@@ -131,10 +148,11 @@ describe('企业雪浪工匠设置', () => {
     expect(entry).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /copy|edit|delete|remove|add|sync|refresh|复制|编辑|删除|新增|同步|刷新/i })
+      screen.queryByRole('button', { name: /copy|edit|delete|remove|add|复制|编辑|删除|新增/i })
     ).not.toBeInTheDocument()
-    expect(modelRow('Chat').queryByText(noUsableKey)).not.toBeInTheDocument()
-    expect(modelRow('Responses').getByText(noUsableKey)).toBeInTheDocument()
+    expect(modelRow('Chat').queryByTitle(noUsableKey)).not.toBeInTheDocument()
+    expect(modelRow('Responses').getByTitle(noUsableKey)).toBeInTheDocument()
+    expect(modelRow('Responses').queryByText(responses)).not.toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Responses' })).not.toBeChecked()
 
     await user.click(entry)
@@ -160,6 +178,53 @@ describe('企业雪浪工匠设置', () => {
         { params: { uniqueModelId: 'xuelang::responses-id' }, body: { isEnabled: true } }
       ]
     ])
+  })
+
+  it.each([true, false])('同步时打开通用授权模型目录，成功状态为 %s', async (succeeded) => {
+    setSettingsData(
+      [],
+      [
+        chatModel,
+        responsesModel,
+        { ...chatModel, id: createUniqueModelId('xuelang', 'revoked'), name: 'Revoked', isDeprecated: true }
+      ]
+    )
+    request.mockResolvedValueOnce(succeeded)
+    render(<XuelangManagedSettings provider={provider} />)
+    const sync = screen.getByRole('button', { name: /Sync models|同步模型|settings.models.toolbar.pull_short/i })
+    await userEvent.click(sync)
+    expect(request).toHaveBeenCalledExactlyOnceWith('enterprise.models.sync')
+    expect(sync).toBeEnabled()
+    const drawer = within(await screen.findByRole('dialog'))
+    expect(drawer.getByText('Chat')).toBeInTheDocument()
+    expect(drawer.getByText('Responses')).toBeInTheDocument()
+    expect(drawer.queryByText('Revoked')).not.toBeInTheDocument()
+    expect(drawer.getAllByRole('button', { name: /add|remove|添加|移除/i })).toHaveLength(1)
+    const retry = drawer.queryByRole('button', {
+      name: /Failed to pull models|拉取模型失败|settings.models.manage.sync_pull_failed/i
+    })
+    if (succeeded) expect(retry).not.toBeInTheDocument()
+    else expect(retry).toBeEnabled()
+  })
+
+  it.each([true, false])('批量操作只更新当前筛选结果的启用状态 %s', async (isEnabled) => {
+    setSettingsData([], [chatModel, { ...responsesModel, isEnabled: !isEnabled }])
+    request.mockResolvedValueOnce(true)
+    render(<XuelangManagedSettings provider={provider} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /Sync models|同步模型|settings.models.toolbar.pull_short/i }))
+    const drawer = within(await screen.findByRole('dialog'))
+    await user.type(drawer.getByRole('textbox'), 'Responses')
+    await user.click(
+      await drawer.findByRole('button', {
+        name: isEnabled
+          ? /Add all models|添加全部模型|settings.models.manage.add_listed.label/i
+          : /Remove all models|移除全部模型|settings.models.manage.remove_listed/i
+      })
+    )
+    expect(trigger).toHaveBeenCalledExactlyOnceWith('PATCH', '/models', {
+      body: [{ uniqueModelId: responsesModel.id, patch: { isEnabled } }]
+    })
   })
 
   it('相同地址只显示一次，不同地址打开同一个密钥抽屉查看协议和地址', async () => {
@@ -218,7 +283,7 @@ describe('企业雪浪工匠设置', () => {
     expect(screen.getByText(baseUrl)).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Cowork 1' })).not.toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Responses' })).not.toBeInTheDocument()
-    expect(modelRow('Chat').getByText(noUsableKey)).toBeInTheDocument()
+    expect(modelRow('Chat').getByTitle(noUsableKey)).toBeInTheDocument()
     expect(screen.getByRole('switch', { name: 'Chat' })).toBeChecked()
   })
 
@@ -231,7 +296,7 @@ describe('企业雪浪工匠设置', () => {
     expect(screen.queryByText(baseUrl, { exact: false })).not.toBeInTheDocument()
   })
 
-  it('区分企业同步失败和空目录，不提供手动刷新', () => {
+  it('区分企业同步失败和空目录，并提供重试入口', () => {
     setSettingsData([], [])
     render(<XuelangManagedSettings provider={{ ...provider, managedSyncState: 'failed' }} />)
 
@@ -239,7 +304,7 @@ describe('企业雪浪工匠设置', () => {
     expect(screen.getByText(/has not assigned any API keys|尚未为你下发 API 密钥/)).toBeInTheDocument()
     expect(screen.getByText(/has not assigned any models|当前账号暂无可用模型/)).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /copy|edit|delete|remove|add|sync|refresh|复制|编辑|删除|新增|同步|刷新/i })
-    ).not.toBeInTheDocument()
+      screen.getByRole('button', { name: /Sync models|同步模型|settings.models.toolbar.pull_short/i })
+    ).toBeEnabled()
   })
 })

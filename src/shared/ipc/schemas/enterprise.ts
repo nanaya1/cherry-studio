@@ -120,6 +120,7 @@ const externalKnowledgeConnectorItemSchema = z.strictObject({
 export type ExternalKnowledgeConnectorItem = z.infer<typeof externalKnowledgeConnectorItemSchema>
 
 export const enterpriseRequestSchemas = {
+  'enterprise.models.sync': defineRoute({ input: z.void(), output: z.boolean() }),
   'enterprise.knowledge_connectors.list': defineRoute({
     input: z.void(),
     output: z.strictObject({ connectors: z.array(externalKnowledgeConnectorItemSchema) })

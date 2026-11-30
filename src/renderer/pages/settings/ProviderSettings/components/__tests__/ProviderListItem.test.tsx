@@ -38,10 +38,11 @@ describe('ProviderListItem', () => {
     )
   })
 
-  it('renders a drag handle before the provider logo', () => {
-    render(<ProviderListItem provider={provider} selected={false} dragging={false} onClick={vi.fn()} />)
+  it.each(['silicon-flow', 'xuelang'])('renders a drag handle before the provider logo for %s', (id) => {
+    render(<ProviderListItem provider={{ ...provider, id }} selected={false} dragging={false} onClick={vi.fn()} />)
 
-    expect(screen.getByTestId('provider-list-drag-handle-silicon-flow')).toBeInTheDocument()
+    const handle = screen.getByTestId(`provider-list-drag-handle-${id}`)
+    expect(handle.compareDocumentPosition(screen.getByTestId('provider-avatar'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('does not add promotional copy to AMD GPU Cloud', () => {

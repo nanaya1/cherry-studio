@@ -8,9 +8,15 @@ import { notifyDataApiDataChange } from '@data/dataApiDataChange'
 import { appStateTable } from '@data/db/schemas/appState'
 import { userProviderTable } from '@data/db/schemas/userProvider'
 import { modelService } from '@data/services/ModelService'
+import { providerRegistryService } from '@data/services/ProviderRegistryService'
 import { providerService, setXuelangSyncContext, XUELANG_SNAPSHOT_OWNER } from '@data/services/ProviderService'
 import { XUELANG_PROVIDER_ID } from '@shared/data/presets/xuelang'
-import { endpointImpliedCapability, parseUniqueModelId } from '@shared/data/types/model'
+import {
+  endpointImpliedCapability,
+  MODEL_CAPABILITY,
+  type ModelCapability,
+  parseUniqueModelId
+} from '@shared/data/types/model'
 
 import { parseJavaModelConfigEnvelope } from './JavaModelConfigClient'
 import type { OrgAuthManager } from './OrgAuthManager'
@@ -26,7 +32,11 @@ type ModelConfigAuth = Pick<
 const COWORK_KEY_LABEL = 'Cowork'
 const snapshotKey = (scope: string) => `enterprise.xuelang.snapshot.${scope}`
 
-type Preferences = { enabled?: boolean; keys?: Record<string, boolean>; models?: Record<string, boolean> }
+type Preferences = {
+  enabled?: boolean
+  keys?: Record<string, boolean>
+  models?: Record<string, boolean>
+}
 
 function readState(key: string): unknown {
   return application.get('DbService').getDb().select().from(appStateTable).where(eq(appStateTable.key, key)).get()
@@ -67,7 +77,22 @@ function mergeModels(providers: JavaModelConfigProvider[]): JavaModelConfigModel
   return [...merged.values()]
 }
 
-function modelFields(model: JavaModelConfigModel) {
+function functionCallingKey(scope: string, modelId: string): string {
+  return `enterprise.xuelang.function-calling.${digest([scope, modelId])}`
+}
+
+export function updateManagedModelFunctionCalling(modelId: string, capabilities: ModelCapability[]) {
+  return application.get('DbService').withWriteTx(() => {
+    const scope = readState(XUELANG_SNAPSHOT_OWNER)
+    const model = modelService.update(XUELANG_PROVIDER_ID, modelId, { capabilities })
+    if (typeof scope === 'string') {
+      writeState(functionCallingKey(scope, modelId), capabilities.includes(MODEL_CAPABILITY.FUNCTION_CALL))
+    }
+    return model
+  })
+}
+
+function modelFields(model: JavaModelConfigModel, scope: string) {
   const capabilities = [
     ...new Set(
       model.endpointTypes.flatMap((endpoint) => {
@@ -76,6 +101,14 @@ function modelFields(model: JavaModelConfigModel) {
       })
     )
   ]
+  const choice = readState(functionCallingKey(scope, model.id))
+  const { presetModel, providerModel } =
+    typeof choice === 'boolean' ? {} : providerRegistryService.lookupModel(XUELANG_PROVIDER_ID, model.id)
+  const functionCalling =
+    typeof choice === 'boolean'
+      ? choice
+      : (providerModel ?? presetModel)?.capabilities.includes(MODEL_CAPABILITY.FUNCTION_CALL)
+  if (functionCalling) capabilities.push(MODEL_CAPABILITY.FUNCTION_CALL)
   return { name: model.name ?? model.id, endpointTypes: model.endpointTypes, capabilities }
 }
 
@@ -238,21 +271,28 @@ export class CoworkModelConfigSync {
       isEnabled: preferences?.enabled ?? true
     })
     providerService.replaceApiKeys(XUELANG_PROVIDER_ID, apiKeys)
-    this.syncModels(models, existing, preferences?.models)
+    this.syncModels(models, existing, scope, preferences)
     writeState(XUELANG_SNAPSHOT_OWNER, scope)
   }
 
   private syncModels(
     desired: JavaModelConfigModel[],
     existing: Map<string, { isEnabled: boolean; isDeprecated?: boolean | null }>,
-    enabled: Record<string, boolean> | undefined
+    scope: string,
+    preferences: Preferences | undefined
   ): void {
     const desiredIds = new Set(desired.map((model) => model.id))
 
     modelService.create(
       desired
         .filter((model) => !existing.has(model.id))
-        .map((model) => ({ dto: { providerId: XUELANG_PROVIDER_ID, modelId: model.id, ...modelFields(model) } }))
+        .map((model) => ({
+          dto: {
+            providerId: XUELANG_PROVIDER_ID,
+            modelId: model.id,
+            ...modelFields(model, scope)
+          }
+        }))
     )
     // 撤权不删除历史行；重新授权时恢复本机偏好而非强制开启。
     modelService.bulkUpdate(
@@ -262,8 +302,8 @@ export class CoworkModelConfigSync {
           providerId: XUELANG_PROVIDER_ID,
           modelId: model.id,
           patch: {
-            ...modelFields(model),
-            isEnabled: Object.hasOwn(enabled ?? {}, model.id) ? enabled?.[model.id] : true,
+            ...modelFields(model, scope),
+            isEnabled: Object.hasOwn(preferences?.models ?? {}, model.id) ? preferences?.models?.[model.id] : true,
             isDeprecated: false
           }
         }))

@@ -7,7 +7,6 @@ import { useIcon } from '@cherrystudio/ui/icons'
 import type { ModelWithStatus } from '@renderer/pages/settings/ProviderSettings/types/healthCheck'
 import { toast } from '@renderer/services/toast'
 import { getModelLogoRef } from '@renderer/utils/model'
-import { cn } from '@renderer/utils/style'
 import type { Model } from '@shared/data/types/model'
 import type { ApiKeyEntry, Provider } from '@shared/data/types/provider'
 
@@ -96,18 +95,14 @@ const ModelListItem: React.FC<ModelListItemProps> = ({
             </Avatar>
           )
         })()}
-        <div className={cn(modelListClasses.rowBody, onToggleEnabled && 'flex-col items-start')}>
+        <div className={modelListClasses.rowBody}>
           <div className="flex h-7 min-w-0 items-center gap-1.5">
-            <span className="inline-flex h-7 min-w-0 shrink select-text items-center overflow-hidden text-ellipsis whitespace-nowrap text-left font-normal text-foreground text-sm leading-none">
+            <span
+              title={managedStatus}
+              className="inline-flex h-7 min-w-0 shrink select-text items-center overflow-hidden text-ellipsis whitespace-nowrap text-left font-normal text-foreground text-sm leading-none">
               {model.name}
             </span>
           </div>
-          {onToggleEnabled && (
-            <p className="break-all text-xs text-muted-foreground">
-              {model.endpointTypes?.join(' · ')}
-              {managedStatus && <span className="block">{managedStatus}</span>}
-            </p>
-          )}
         </div>
       </RowFlex>
       <RowFlex className={modelListClasses.rowActions}>

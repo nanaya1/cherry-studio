@@ -9,7 +9,7 @@ import { useProvider } from '@renderer/hooks/useProvider'
 import { toast } from '@renderer/services/toast'
 import { getDefaultGroupName } from '@renderer/utils/naming'
 import type { UpdateModelDto } from '@shared/data/api/schemas/models'
-import { type EndpointType, type Model } from '@shared/data/types/model'
+import { type EndpointType, type Model, MODEL_CAPABILITY } from '@shared/data/types/model'
 import { parseUniqueModelId } from '@shared/data/types/model'
 
 import ProviderActions from '../../primitives/ProviderActions'
@@ -49,6 +49,7 @@ interface EditModelDrawerProps {
   open: boolean
   model: Model | null
   onClose: () => void
+  managed?: boolean
 }
 
 interface BuildPatchOverrides {
@@ -70,7 +71,13 @@ interface AutoSaveQueueItem {
   patch: UpdateModelDto
 }
 
-export default function EditModelDrawer({ providerId, open, model: modelProp, onClose }: EditModelDrawerProps) {
+export default function EditModelDrawer({
+  providerId,
+  open,
+  model: modelProp,
+  onClose,
+  managed
+}: EditModelDrawerProps) {
   const { t } = useTranslation()
   const { provider } = useProvider(providerId)
   const { updateModel } = useModelMutations()
@@ -92,6 +99,7 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
   const [maxInputTokens, setMaxInputTokens] = useState<number | null>(null)
   const [maxOutputTokens, setMaxOutputTokens] = useState<number | null>(null)
   const [initializedModel, setInitializedModel] = useState<Model | null>(null)
+  const [savingManagedCapability, setSavingManagedCapability] = useState(false)
   const autoSavePendingItemsRef = useRef(new Map<string, AutoSaveQueueItem>())
   const autoSaveRunningRef = useRef(false)
 
@@ -253,7 +261,7 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
 
   const autoSave = useCallback(
     (overrides?: BuildPatchOverrides) => {
-      if (!model) {
+      if (!model || managed) {
         return
       }
 
@@ -271,7 +279,7 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
       )
       void processAutoSaveQueue()
     },
-    [buildPatch, model, processAutoSaveQueue, providerId]
+    [buildPatch, managed, model, processAutoSaveQueue, providerId]
   )
 
   const handlePricingCommit = useCallback(
@@ -340,6 +348,25 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
     return <ProviderSettingsDrawer open={open} onClose={onClose} title={t('models.edit')} />
   }
 
+  const toggleFunctionCalling = async () => {
+    const capability = MODEL_CAPABILITY.FUNCTION_CALL
+    const capabilities = model.capabilities.filter((value) => value !== capability)
+    const next = new Set(classification.capabilities)
+    if (next.has(capability)) next.delete(capability)
+    else next.add(capability)
+    setSavingManagedCapability(true)
+    try {
+      await updateModel(providerId, parseUniqueModelId(model.id).modelId, {
+        capabilities: next.has(capability) ? [...capabilities, capability] : capabilities
+      })
+      if (previousModelRef.current === model) setClassification({ ...classification, capabilities: next })
+    } catch {
+      toast.error(t('common.error'))
+    } finally {
+      setSavingManagedCapability(false)
+    }
+  }
+
   return (
     <ProviderSettingsDrawer open={open} onClose={onClose} title={t('models.edit')}>
       <form
@@ -348,7 +375,7 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
         className="flex min-h-0 flex-col gap-4 py-0"
         onSubmit={(event) => event.preventDefault()}>
         <ProviderSection className={drawerClasses.section}>
-          <div className={drawerClasses.fieldList}>
+          <fieldset disabled={managed} className={drawerClasses.fieldList}>
             <ModelBasicFields
               values={{
                 modelId: apiModelId,
@@ -423,7 +450,7 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
                 }}
               />
             )}
-          </div>
+          </fieldset>
         </ProviderSection>
 
         <ProviderActions>
@@ -444,14 +471,16 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
                 <ModelClassificationControls
                   value={classification}
                   hasChanges={hasClassificationChanges}
+                  functionCallingOnly={managed}
+                  disabled={savingManagedCapability}
                   onPrimaryTypeChange={handlePrimaryTypeChange}
-                  onCapabilityToggle={handleToggleCapability}
+                  onCapabilityToggle={managed ? () => void toggleFunctionCalling() : handleToggleCapability}
                   onInputModalityToggle={handleToggleInputModality}
-                  onReset={handleResetClassification}
+                  onReset={managed ? undefined : handleResetClassification}
                 />
               </div>
 
-              <div className={drawerClasses.sectionCard}>
+              <fieldset disabled={managed} className={drawerClasses.sectionCard}>
                 <ModelContextWindowFields
                   contextWindow={contextWindow}
                   maxInputTokens={maxInputTokens}
@@ -465,9 +494,9 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
                   onMaxOutputTokensChange={setMaxOutputTokens}
                   onMaxOutputTokensCommit={(maxOutputTokens) => autoSave({ maxOutputTokens })}
                 />
-              </div>
+              </fieldset>
 
-              <div className={drawerClasses.switchCard}>
+              <fieldset disabled={managed} className={drawerClasses.switchCard}>
                 <div className="flex min-w-0 items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate font-normal text-[13px] text-muted-foreground leading-5">
@@ -489,15 +518,15 @@ export default function EditModelDrawer({ providerId, open, model: modelProp, on
                     }}
                   />
                 </div>
-              </div>
+              </fieldset>
 
-              <div className={drawerClasses.sectionCard}>
+              <fieldset disabled={managed} className={drawerClasses.sectionCard}>
                 <ModelPricingFields
                   key={`${providerId}:${model.id}`}
                   pricing={model.pricing}
                   onCommit={handlePricingCommit}
                 />
-              </div>
+              </fieldset>
             </div>
           </ProviderSection>
         )}

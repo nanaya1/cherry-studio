@@ -1,6 +1,8 @@
 import type { FetchFunction } from '@ai-sdk/provider-utils'
 import { net, session } from 'electron'
 
+import { loggerService } from '@logger'
+
 /**
  * Sentinel header that carries a caller-supplied `User-Agent` past Chromium's
  * network stack.
@@ -154,7 +156,61 @@ export const customFetch: FetchFunction = (input: RequestInfo | URL, init?: Requ
   ]
   const sendRequest = (requestTarget: string | Request, requestInit?: RequestInit) => {
     if (finalBodySlot) finalBodySlot.body = requestInit?.body ?? null
-    return net.fetch(requestTarget, requestInit)
+    const result = net.fetch(requestTarget, requestInit)
+    if (process.env.MEA_TRACE_TERRA_TOOLS === '1' && typeof requestInit?.body === 'string') {
+      let payload
+      try {
+        payload = JSON.parse(requestInit.body)
+      } catch {
+        return result
+      }
+      if (payload?.model === 'gpt-5.6-terra' && payload.stream === true) {
+        const logger = loggerService.withContext('TerraToolTrace')
+        const tools: { name?: string; function?: { name?: string } }[] = Array.isArray(payload.tools)
+          ? payload.tools
+          : []
+        logger.info('Upstream request', {
+          toolCount: tools.length,
+          hasToolSearch: tools.some((tool) => /^(tool_?search)$/i.test(tool?.name ?? tool?.function?.name ?? ''))
+        })
+        void result
+          .then(async (response) => {
+            if (!response.headers.get('content-type')?.includes('text/event-stream')) return
+            const reader = response.clone().body?.pipeThrough(new TextDecoderStream()).getReader()
+            if (!reader) return
+            let pending = ''
+            const kinds = new Set<string>()
+            for (;;) {
+              const { value, done } = await reader.read()
+              if (done) break
+              pending += value
+              const lines = pending.split('\n')
+              pending = lines.pop() ?? ''
+              for (const line of lines) {
+                if (!line.startsWith('data:')) continue
+                const data = line.slice(5).trim()
+                if (data === '[DONE]') continue
+                const event = JSON.parse(data)
+                const kind = event.item?.type ?? event.content_block?.type ?? event.delta?.type ?? event.type
+                if (
+                  typeof kind === 'string' &&
+                  /^(response\.[a-z_.]+|function_call|tool_use|text|thinking|text_delta|input_json_delta)$/.test(kind)
+                )
+                  kinds.add(kind)
+                if (
+                  event.choices?.some(
+                    (choice: { delta?: { tool_calls?: unknown[] } }) => choice.delta?.tool_calls?.length
+                  )
+                )
+                  kinds.add('chat.tool_calls')
+              }
+            }
+            logger.info('Upstream response event kinds', { kinds: [...kinds] })
+          })
+          .catch(() => logger.info('Upstream response sampling interrupted'))
+      }
+    }
+    return result
   }
 
   // A custom `User-Agent` in the request headers is overwritten by Chromium's net

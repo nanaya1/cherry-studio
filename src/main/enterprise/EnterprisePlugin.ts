@@ -55,7 +55,7 @@ export class EnterprisePlugin extends BaseService {
   readonly externalConnectors: ExternalKnowledgeConnectorCatalog
   readonly knowledge: OrgKnowledgeService
   private readonly modelConfigSync = new CoworkModelConfigSync()
-  private modelConfigSyncTask: Promise<void> | null = null
+  private modelConfigSyncTask: Promise<boolean> | null = null
 
   constructor() {
     super()
@@ -206,17 +206,19 @@ export class EnterprisePlugin extends BaseService {
     }
   }
 
-  /** 每次登录首次验证成功后仅尝试一次模型同步，失败不阻断账号登录。 */
-  private syncCoworkModelConfig(): Promise<void> {
+  /** 自动同步仅在登录时触发，设置页可以显式刷新。 */
+  syncCoworkModelConfig(): Promise<boolean> {
     if (this.modelConfigSyncTask) return this.modelConfigSyncTask
     const task = this.modelConfigSync
       .sync(this.auth)
       .then((result) => {
         if (result) logger.info('Cowork model configuration synchronized', result)
+        return result !== null
       })
       .catch(() => {
-        // 不能记录可能包含明文 Key 的原始异常或响应；仅在下次登录时重新尝试。
+        // 原始异常或响应可能包含明文 Key。
         logger.warn('Cowork model configuration synchronization failed; retaining existing configuration')
+        return false
       })
       .finally(() => {
         if (this.modelConfigSyncTask === task) this.modelConfigSyncTask = null

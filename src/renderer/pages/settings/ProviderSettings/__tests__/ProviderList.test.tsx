@@ -246,7 +246,7 @@ describe('ProviderList', () => {
     expect(onSelectProvider).toHaveBeenCalledWith('anthropic')
   })
 
-  it('keeps the disabled enterprise entry selectable without edit or drag controls', async () => {
+  it('keeps the disabled enterprise entry selectable and sortable without management actions', async () => {
     const onSelectProvider = vi.fn()
     useProvidersMock.mockReturnValue({
       providers: [...providers, { id: 'xuelang', name: '雪浪工匠', presetProviderId: 'xuelang', isEnabled: false }],
@@ -256,12 +256,12 @@ describe('ProviderList', () => {
 
     const entry = screen.getByTestId('provider-list-item-xuelang')
     expect(entry).toBeVisible()
-    await userEvent.click(entry)
+    await userEvent.click(screen.getByRole('button', { name: '雪浪工匠' }))
 
     expect(onSelectProvider).toHaveBeenCalledWith('xuelang')
-    expect(screen.queryByTestId('provider-list-menu-xuelang')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('provider-list-delete-xuelang')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('provider-list-drag-handle-xuelang')).not.toBeInTheDocument()
+    expect(screen.getByTestId('provider-list-manage-xuelang')).toHaveTextContent('false')
+    await userEvent.click(screen.getByRole('button', { name: 'trigger-reorder' }))
+    expect(reorderSpy.mock.calls.at(-1)?.[0]?.[0]).toMatchObject({ id: 'xuelang' })
   })
 
   it('hides CherryAI from the provider list', () => {

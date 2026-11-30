@@ -220,6 +220,8 @@ const ModelListSections: React.FC<ModelListSectionsProps> = ({
                 model={row.model}
                 managedStatus={managed.getStatus(row.model)}
                 onToggleEnabled={managed.onToggle}
+                disabled={disabled}
+                onEdit={onEditModel}
               />
             ) : (
               <HealthAwareModelListItem
