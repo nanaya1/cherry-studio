@@ -175,7 +175,6 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('@electron-toolkit/utils', () => ({ optimizer: { watchWindowShortcuts: vi.fn() } }))
-vi.mock('@main/utils/appEdition', () => ({ getAppEdition: vi.fn(() => 'global') }))
 
 vi.mock('@main/utils/windowUtil', () => ({
   getWindowsBackgroundMaterial: vi.fn(() => undefined),
@@ -203,7 +202,6 @@ import { app, dialog, session } from 'electron'
 import { shell } from 'electron'
 
 import { WindowType } from '@main/core/window/types'
-import { getAppEdition } from '@main/utils/appEdition'
 import type * as ExternalUrlSafety from '@main/utils/externalUrlSafety'
 import { isSafeExternalUrl } from '@main/utils/externalUrlSafety'
 import { IpcChannel } from '@shared/IpcChannel'
@@ -360,8 +358,7 @@ describe('MainWindowService', () => {
       platformState.isMac = true
       Object.assign(app, { runningUnderARM64Translation: true })
       prefValues['app.language'] = 'en-US'
-      vi.mocked(getAppEdition).mockReturnValue('global')
-      vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false })
+      vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false })
     })
 
     afterEach(() => {
@@ -370,24 +367,26 @@ describe('MainWindowService', () => {
     })
 
     it.each([
-      ['cn', 'en-US', 'https://cherryai.com.cn/download'],
-      ['cn', 'zh-CN', 'https://cherryai.com.cn/download'],
-      ['global', 'zh-CN', 'https://cherryai.com/download'],
-      ['global', 'en-US', 'https://cherryai.com/download']
-    ] as const)('opens the %s download page with %s UI only after confirmation', async (edition, language, url) => {
-      vi.mocked(getAppEdition).mockReturnValue(edition)
+      ['en-US', 'Got it', 'MEA Cowork software distribution channels'],
+      ['zh-CN', '知道了', 'MEA Cowork 软件分发渠道']
+    ])('acknowledges the %s ARM64 guidance without opening a website', async (language, button, channel) => {
       prefValues['app.language'] = language
-      vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false })
       ;(svc as any).setupWindowEvents(win)
-
-      expect(shell.openExternal).not.toHaveBeenCalled()
       win.emit('show')
+      await nextImmediate()
 
-      await vi.waitFor(() => expect(shell.openExternal).toHaveBeenCalledWith(url))
       expect(dialog.showMessageBox).toHaveBeenCalledWith(
         win,
-        expect.objectContaining({ type: 'warning', cancelId: 1, detail: expect.stringContaining('Apple') })
+        expect.objectContaining({
+          type: 'warning',
+          buttons: [button],
+          defaultId: 0,
+          cancelId: 0,
+          detail: expect.stringContaining(channel)
+        })
       )
+      expect(vi.mocked(dialog.showMessageBox).mock.calls[0]?.[1]?.detail).toContain('ARM64')
+      expect(shell.openExternal).not.toHaveBeenCalled()
     })
 
     it('defers a hidden launch until first show and does not repeat after reopening or rebuilding', async () => {

@@ -23,13 +23,12 @@ import {
   isAllowedAgentDevPreviewEntryUrl,
   isAllowedAgentHtmlArtifactEntryUrl
 } from '@main/utils/agentWebviewRequest'
-import { getAppEdition } from '@main/utils/appEdition'
 import { isAllowedHtmlArtifactRequest } from '@main/utils/htmlArtifactRequest'
 import { getWindowsBackgroundMaterial, replaceDevtoolsFont } from '@main/utils/windowUtil'
 import { IpcChannel } from '@shared/IpcChannel'
 import type { MainWindowInitData } from '@shared/types/mainWindow'
 import { normalizeBrowserEntryUrl, normalizeBrowserUrl } from '@shared/utils/browserUrl'
-import { ENABLE_CHERRY_OFFICIAL_SERVICES, XUELANG_API_HOST } from '@shared/utils/constants'
+import { XUELANG_API_HOST } from '@shared/utils/constants'
 import { resolveSafeExternalUrl } from '@shared/utils/externalUrlSafety'
 import { HTML_ARTIFACT_PREVIEW_DATA_URL_PREFIX, HTML_ARTIFACT_PREVIEW_PARTITION } from '@shared/utils/htmlArtifact'
 import { getWebviewPartition, getWebviewSecurityProfile, WebviewSecurityProfile } from '@shared/utils/webviewSecurity'
@@ -529,28 +528,25 @@ export class MainWindowService extends BaseService {
     if (!isMac || !app.runningUnderARM64Translation || this.architectureWarningShown) return
     this.architectureWarningShown = true
 
-    const { response } = await dialog.showMessageBox(mainWindow, {
+    // MEA:architecture-warning Direct users to MEA Cowork distribution channels without opening a website.
+    // Upstream uses a download button and opens the edition-specific Cherry Studio download page.
+    // const downloadUrl = getAppEdition() === 'cn' ? 'https://cherryai.com.cn/download' : 'https://cherryai.com/download'
+    // if (ENABLE_CHERRY_OFFICIAL_SERVICES && response === 0) await shell.openExternal(downloadUrl)
+    await dialog.showMessageBox(mainWindow, {
       type: 'warning',
       message: t('dialog.architecture_mismatch.title'),
       detail: t('dialog.architecture_mismatch.detail'),
-      buttons: ENABLE_CHERRY_OFFICIAL_SERVICES
-        ? [t('dialog.architecture_mismatch.download'), t('dialog.architecture_mismatch.later')]
-        : [t('common.close')],
+      buttons: [t('dialog.architecture_mismatch.acknowledge')],
       defaultId: 0,
-      cancelId: ENABLE_CHERRY_OFFICIAL_SERVICES ? 1 : 0,
+      cancelId: 0,
       noLink: true
     })
-    if (ENABLE_CHERRY_OFFICIAL_SERVICES && response === 0) {
-      await shell.openExternal(
-        getAppEdition() === 'cn' ? 'https://cherryai.com.cn/download' : 'https://cherryai.com/download'
-      )
-    }
   }
 
   private setupWindowEvents(mainWindow: BrowserWindow) {
     mainWindow.once('show', () => {
       void this.showArchitectureWarning(mainWindow).catch((error) => {
-        logger.error('Failed to show architecture warning or open download page', error)
+        logger.error('Failed to show architecture warning', error)
       })
     })
 

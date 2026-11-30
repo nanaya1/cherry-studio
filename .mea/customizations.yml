@@ -191,6 +191,18 @@ customizations:
       - src/main/services/oauth/__tests__/GatewayOAuthConfigs.test.ts
       - src/main/services/oauth/runtime/__tests__/DeepLinkCallbackTransport.test.ts
 
+  - id: architecture-warning
+    title: MEA Cowork Apple Silicon installation guidance
+    owner: main
+    behavior: Warn Mac users running the Intel build under Rosetta to get the ARM64 installer through MEA Cowork distribution channels. The dialog has one acknowledgement button and does not open a website.
+    markers:
+      - MEA:architecture-warning
+    touchpoints:
+      - src/main/services/MainWindowService.ts
+      - src/main/i18n/locales
+    tests:
+      - src/main/services/__tests__/MainWindowService.test.ts
+
   - id: xuelang-oauth-lifecycle
     title: 雪浪工匠授权取消与全程超时恢复
     owner: main
