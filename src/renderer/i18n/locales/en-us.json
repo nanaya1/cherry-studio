@@ -4875,6 +4875,7 @@
   "settings.mcp.deleteSuccess": "Server deleted successfully",
   "settings.mcp.description": "Description",
   "settings.mcp.discover": "Discover",
+  "settings.mcp.systemBuiltin": "System Built-ins",
   "settings.mcp.env": "Environment Variables",
   "settings.mcp.envTooltip": "Format: KEY=value, one per line",
   "settings.mcp.externalKnowledge.empty": "No external knowledge sources are available for this organization.",

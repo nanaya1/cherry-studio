@@ -330,7 +330,7 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
     <div
       className={cn(
         'flex w-full min-w-0 flex-1 flex-col overflow-hidden px-6 pb-6',
-        isCatalog ? 'h-full pt-7' : 'h-[calc(100vh-var(--navbar-height))] gap-2 pt-3'
+        isCatalog ? 'h-full' : 'h-[calc(100vh-var(--navbar-height))] gap-2 pt-3'
       )}>
       <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col', isCatalog ? 'max-w-none' : 'max-w-3xl')}>
         {isCatalog ? (

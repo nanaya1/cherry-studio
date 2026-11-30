@@ -13,6 +13,7 @@ import {
   SkillCatalogView
 } from '@renderer/components/resourceCatalog/catalog'
 import { ResourceCatalogSearchInput } from '@renderer/components/resourceCatalog/ResourceCatalogSearchInput'
+import { ResourceCatalogTab, ResourceCatalogTabsList } from '@renderer/components/resourceCatalog/ResourceCatalogTabs'
 import { useResourceCatalogController } from '@renderer/hooks/resourceCatalog'
 // import { useOrgAccountSession } from '@renderer/hooks/useOrgAccountSession'
 import { useOrgAccountSession } from '@renderer/hooks/useOrgAccountSession'
@@ -141,14 +142,15 @@ export default function SkillsConnectorsPage({ connectorView }: SkillsConnectors
             {/* <RecommendedSkillCatalogView search={recommendedSearch} onViewInstalled={() => setSkillView('installed')} /> */}
             {showPublicCatalog ? (
               <Tabs
-                variant="underline"
                 value={orgSubTab}
                 onValueChange={(value) => setOrgSubTab(value as 'recommended' | 'org')}
-                className="flex min-h-0 flex-1 flex-col">
-                <TabsList className="mx-6 h-10 shrink-0 gap-4 [&>button]:after:left-1/2 [&>button]:after:w-5 [&>button]:after:-translate-x-1/2 [&>button]:after:rounded-full [&>button[data-state=active]]:font-medium [&>button[data-state=active]]:after:bg-foreground">
-                  <TabsTrigger value="recommended">{t('workspace.skill_catalog.recommended')}</TabsTrigger>
-                  <TabsTrigger value="org">{t('workspace.skill_catalog.org')}</TabsTrigger>
-                </TabsList>
+                className="flex min-h-0 flex-1 flex-col gap-0">
+                <ResourceCatalogTabsList>
+                  <ResourceCatalogTab value="recommended">
+                    {t('workspace.skill_catalog.recommended')}
+                  </ResourceCatalogTab>
+                  <ResourceCatalogTab value="org">{t('workspace.skill_catalog.org')}</ResourceCatalogTab>
+                </ResourceCatalogTabsList>
                 <TabsContent value="recommended" className="flex min-h-0 flex-1 flex-col">
                   <RecommendedSkillCatalogView
                     search={recommendedSearch}
