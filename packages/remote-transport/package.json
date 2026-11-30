@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nanaya1/cherry-studio.git",
+    "url": "git+https://github.com/nanaya1/mea-cowork.git",
     "directory": "packages/remote-transport"
   },
   "files": [

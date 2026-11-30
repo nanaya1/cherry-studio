@@ -26,7 +26,7 @@ import { ENABLE_CHERRY_OFFICIAL_SERVICES } from '@shared/utils/constants'
 // import { openExternalWebsite } from '@renderer/services/website' // Used by the temporarily hidden GitHub Issues entry.
 
 // export const FEEDBACK_GITHUB_URL = 'https://github.com/CherryHQ/cherry-studio/issues/new/choose'
-export const FEEDBACK_GITHUB_URL = 'https://github.com/nanaya1/cherry-studio/issues/new/choose' // Temporarily hidden.
+export const FEEDBACK_GITHUB_URL = 'https://github.com/nanaya1/mea-cowork/issues/new/choose' // Temporarily hidden.
 
 const logger = loggerService.withContext('FeedbackDialog')
 

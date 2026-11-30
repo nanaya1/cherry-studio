@@ -18,7 +18,7 @@ describe('MEA Cowork Cherry service URL policy', () => {
 
   it.each([
     'https://api.xuelanglm.com/',
-    'https://github.com/nanaya1/cherry-studio',
+    'https://github.com/nanaya1/mea-cowork',
     'https://cherry-ai.com.example.com/'
   ])('allows %s', (url) => {
     expect(isBlockedCherryServiceUrl(url)).toBe(false)

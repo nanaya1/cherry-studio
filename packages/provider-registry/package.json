@@ -2,15 +2,15 @@
   "name": "@cherrystudio/provider-registry",
   "version": "0.7.0",
   "description": "Cross-platform AI provider and model catalogs, schemas, and lookup utilities",
-  "homepage": "https://github.com/nanaya1/cherry-studio#readme",
+  "homepage": "https://github.com/nanaya1/mea-cowork#readme",
   "bugs": {
-    "url": "https://github.com/nanaya1/cherry-studio/issues"
+    "url": "https://github.com/nanaya1/mea-cowork/issues"
   },
   "license": "MIT",
   "author": "MEA Cowork",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nanaya1/cherry-studio.git",
+    "url": "git+https://github.com/nanaya1/mea-cowork.git",
     "directory": "packages/provider-registry"
   },
   "files": [
