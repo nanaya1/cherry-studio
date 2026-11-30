@@ -74,7 +74,7 @@ describe('McpServerService', () => {
             name: 'test-server',
             type,
             baseUrl: 'https://example.com',
-            headers: { 'HTTP-Referer': 'https://cherry-ai.com', 'X-Title': 'Cherry Studio' }
+            headers: { 'HTTP-Referer': 'https://www.meacowork.com', 'X-Title': 'MEA Cowork' }
           })?.id
         ).toBe('srv-1')
       }
