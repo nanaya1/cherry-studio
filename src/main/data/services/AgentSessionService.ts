@@ -40,6 +40,7 @@ import type {
 import { AGENT_WORKSPACE_TYPE, type AgentSessionWorkspaceSource } from '@shared/data/api/schemas/agentWorkspaces'
 import type { EntitySearchItem } from '@shared/data/api/schemas/search'
 import type { CursorPaginationResponse, DataApiDataChangeEffect } from '@shared/data/api/types'
+import type { UniqueModelId } from '@shared/data/types/model'
 
 import { applyMoves, insertWithOrderKey } from './utils/orderKey'
 import {
@@ -103,6 +104,7 @@ function rowToSession(row: JoinedSessionRow): AgentSessionEntity {
     id: clean.id,
     // agentId is legitimately nullable (orphans only via cascade) — preserve T | null.
     agentId: row.session.agentId,
+    model: row.session.model as UniqueModelId | null,
     name: clean.name,
     isNameManuallyEdited: clean.isNameManuallyEdited,
     description: clean.description,
@@ -323,6 +325,7 @@ export class AgentSessionService {
       agentId: dto.agentId,
       name: dto.name,
       description: dto.description,
+      model: dto.model,
       workspaceId,
       createdAt,
       updatedAt: createdAt
@@ -820,6 +823,7 @@ export class AgentSessionService {
       patch.isNameManuallyEdited = dto.isNameManuallyEdited
     }
     if (dto.description !== undefined) patch.description = dto.description
+    if (dto.model !== undefined) patch.model = dto.model
     if (dto.agentId !== undefined) patch.agentId = dto.agentId
     if (Object.keys(patch).length === 0) return this.getById(id)
 
@@ -840,7 +844,11 @@ export class AgentSessionService {
     patch: UpdateAgentSessionDto
   ): { row: SessionRow | undefined; clearedTaskScheduleIds: string[] } {
     const [current] = tx
-      .select({ agentId: sessionsTable.agentId, taskScheduleId: sessionsTable.taskScheduleId })
+      .select({
+        agentId: sessionsTable.agentId,
+        taskScheduleId: sessionsTable.taskScheduleId,
+        model: sessionsTable.model
+      })
       .from(sessionsTable)
       .where(and(eq(sessionsTable.id, id), isNull(sessionsTable.deletedAt)))
       .limit(1)
@@ -849,6 +857,19 @@ export class AgentSessionService {
     if (patch.agentId !== undefined) this.assertAgentExistsTx(tx, patch.agentId)
 
     const reassigned = patch.agentId !== undefined && patch.agentId !== current.agentId
+    if (reassigned && patch.model === undefined && current.model !== null) {
+      const agentIds = [current.agentId, patch.agentId].filter((agentId): agentId is string => agentId != null)
+      const agents = tx
+        .select({ id: agentsTable.id, type: agentsTable.type })
+        .from(agentsTable)
+        .where(inArray(agentsTable.id, agentIds))
+        .all()
+      if (
+        agents.find(({ id }) => id === current.agentId)?.type !== agents.find(({ id }) => id === patch.agentId)?.type
+      ) {
+        patch = { ...patch, model: null }
+      }
+    }
     const clearedTaskScheduleIds = reassigned && current.taskScheduleId ? [current.taskScheduleId] : []
     if (reassigned && current.taskScheduleId) {
       this.updateTaskScheduleRelationTx(tx, null, eq(sessionsTable.id, id))
@@ -941,6 +962,7 @@ export class AgentSessionService {
       agentId: string
       name: string
       description?: string
+      model?: UniqueModelId | null
       workspaceId: string
       createdAt: number
       updatedAt: number

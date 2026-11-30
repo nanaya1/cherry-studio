@@ -1989,6 +1989,7 @@ export class AgentSessionMessageService {
         agentId: sessionTable.agentId,
         agentUpdatedAt: agentTable.updatedAt,
         agentModel: agentTable.model,
+        sessionModel: sessionTable.model,
         agentType: agentTable.type
       })
       .from(sessionTable)
@@ -2003,7 +2004,7 @@ export class AgentSessionMessageService {
       typeof expectedAgent !== 'string' &&
       (!session.agentUpdatedAt ||
         new Date(session.agentUpdatedAt).toISOString() !== expectedAgent.updatedAt ||
-        session.agentModel !== expectedAgent.model ||
+        (session.sessionModel ?? session.agentModel) !== expectedAgent.model ||
         (session.agentType === 'cherry-claw' ? 'claude-code' : session.agentType) !== expectedAgent.type)
     ) {
       throw DataApiErrorFactory.concurrentModification('Agent', expectedAgent.id)

@@ -743,7 +743,8 @@ export class AgentSessionRuntimeService extends BaseService {
       const session = agentSessionService.getById(sessionId)
       if (!session?.agentId) return
       const agent = agentService.getAgent(session.agentId)
-      if (!agent?.model) return
+      const effectiveModel = session.model ?? agent?.model
+      if (!agent || !effectiveModel) return
       if (!runtimeDriverRegistry.getAgentSessionDriver(agent.type)) return
 
       // Resolve the session's container trace id up front so the primed connection carries the same
@@ -765,7 +766,7 @@ export class AgentSessionRuntimeService extends BaseService {
         sessionTraceId,
         agentId: session.agentId,
         agentType: agent.type,
-        modelId: agent.model,
+        modelId: effectiveModel,
         runtimeState: createAgentSessionRuntimeState()
       }
       this.entries.set(sessionId, entry)
@@ -801,16 +802,22 @@ export class AgentSessionRuntimeService extends BaseService {
     const reconciles: Promise<void>[] = []
     for (const entry of this.entries.values()) {
       if (entry.agentId !== agentId) continue
+      let effectiveModel = agent.model
+      try {
+        effectiveModel = agentSessionService.getById(entry.sessionId)?.model ?? effectiveModel
+      } catch (error) {
+        logger.debug('Could not read session model during agent update', { sessionId: entry.sessionId, error })
+      }
 
       // A cleared model (`PATCH { model: null }`) is unroutable, not stale — fully invalidate.
-      if (modelEdited && !agent.model) {
+      if (modelEdited && !effectiveModel) {
         this.invalidateModelClearedEntry(entry)
         continue
       }
 
       // Bookkeeping: fresh turns are stamped with (and steers gated on) the entry's latest model. A
       // live turn keeps its captured `turn.modelId` regardless.
-      if (agent.model) entry.modelId = agent.model
+      if (effectiveModel) entry.modelId = effectiveModel
       reconciles.push(this.reconcileEntryConnection(entry, agent))
     }
     await Promise.all(reconciles)

@@ -167,6 +167,21 @@ describe('AgentChatContextProvider', () => {
     }
   )
 
+  it.each([
+    { headless: false, expected: 'anthropic::claude-opus' },
+    { headless: true, expected: 'anthropic::claude-sonnet' }
+  ])('selects the correct model for headless=$headless', async ({ headless, expected }) => {
+    mocks.getSession.mockReturnValue({
+      id: 'session-1',
+      agentId: 'agent-1',
+      model: 'anthropic::claude-opus',
+      workspace: { path: '/tmp' }
+    })
+    const prepared = await provider.prepareDispatch(makeSubscriber(), openReq({ headless }))
+    expect(prepared.models[0].modelId).toBe(expected)
+    expect(mocks.saveMessagesTx.mock.calls[0][1].messages[1].modelId).toBe(expected)
+  })
+
   it('prepares fresh agent-session dispatch through the long-lived runtime service', async () => {
     const subscriber = makeSubscriber()
     mocks.runtimeIsSessionBusy.mockReturnValue(false)
@@ -174,7 +189,8 @@ describe('AgentChatContextProvider', () => {
     const prepared = await provider.prepareDispatch(subscriber, openReq())
 
     expect(mocks.runtimeValidateSession).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'session-1', workspace: { path: '/tmp' } })
+      expect.objectContaining({ id: 'session-1', workspace: { path: '/tmp' } }),
+      'anthropic::claude-sonnet'
     )
     expect(mocks.saveMessagesTx).toHaveBeenCalledOnce()
     expect(mocks.saveMessage).not.toHaveBeenCalled()

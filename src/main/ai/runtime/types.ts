@@ -248,7 +248,7 @@ export interface AgentSessionRuntimeDriver extends AiRuntimeDriver {
    * served (e.g. workspace path missing, credentials absent). Hosts call
    * this before `connect()` instead of hard-coding driver-specific guards.
    */
-  validateSession(session: AgentSessionEntity): void | Promise<void>
+  validateSession(session: AgentSessionEntity, modelId?: UniqueModelId): void | Promise<void>
   /** Enumerate the tools this driver exposes for the given MCP server set. */
   listAvailableTools(mcpIds: string[]): Promise<Tool[]>
   connect(input: AgentRuntimeConnectInput): Promise<AgentRuntimeConnection>

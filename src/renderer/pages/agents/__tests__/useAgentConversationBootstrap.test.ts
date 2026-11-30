@@ -74,6 +74,20 @@ describe('useAgentConversationBootstrap', () => {
     expect(result.current.resources.agent).toBe(mocks.agent)
   })
 
+  it('resolves independent models for sibling sessions of one Agent', () => {
+    mocks.agent = { id: 'agent-1', model: 'default::model' }
+    const sessionWithOverride: AgentSessionEntity = { ...session, model: 'selected::model' }
+    const { rerender, result } = renderHook(
+      ({ activeSession }: { activeSession: AgentSessionEntity }) =>
+        useAgentConversationBootstrap({ session: activeSession, sessionLoading: false, sessionSource: 'query' }),
+      { initialProps: { activeSession: sessionWithOverride } }
+    )
+
+    expect(result.current.resources.model?.id).toBe('selected::model')
+    rerender({ activeSession: { ...session, id: 'session-2' } })
+    expect(result.current.resources.model?.id).toBe('default::model')
+  })
+
   it('does not use a hint from a different agent', () => {
     renderHook(() =>
       useAgentConversationBootstrap({

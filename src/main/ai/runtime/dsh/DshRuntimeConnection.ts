@@ -349,7 +349,7 @@ export class DshRuntimeConnection implements AgentRuntimeConnection {
     const prompt = await buildAgentRuntimePrompt({
       workspacePath,
       agentDataPath: this.agentDataPath,
-      agent,
+      agent: { ...agent, modelName: snapshot.model.name },
       citationsGuidance,
       effectiveLanguage: snapshot.effectiveLanguage,
       // Compensates a custom base for the workspace context the native base owns (claude parity).
@@ -390,7 +390,7 @@ export class DshRuntimeConnection implements AgentRuntimeConnection {
       const toolBridge = await buildDshCherryToolBridge(
         buildAgentMcpServers(
           session,
-          agent,
+          { ...agent, model: this.input.modelId },
           mountedServers,
           snapshot.mcpServerSnapshots,
           snapshot.linkedChannel,

@@ -338,6 +338,7 @@ type Props = {
   onWorkspaceChange?: (workspaceId: string | null) => void | Promise<void>
   workspaceChanging?: boolean
   canChangeModel?: boolean
+  onDraftModelChange?: (model: Model) => void
   isStreaming: boolean
   sendDisabled?: boolean
   compactWhenSingleLine?: boolean
@@ -371,6 +372,7 @@ const AgentComposerRoot = ({
   onWorkspaceChange,
   workspaceChanging,
   canChangeModel = true,
+  onDraftModelChange,
   isStreaming,
   sendDisabled = false,
   compactWhenSingleLine = false,
@@ -508,6 +510,7 @@ const AgentComposerRoot = ({
         onWorkspaceChange={onWorkspaceChange}
         workspaceChanging={workspaceChanging}
         canChangeModel={canChangeModel}
+        onDraftModelChange={onDraftModelChange}
         isStreaming={isStreaming}
         sendDisabled={sendDisabled}
         compactWhenSingleLine={compactWhenSingleLine}
@@ -554,6 +557,7 @@ interface InnerProps {
   onWorkspaceChange?: Props['onWorkspaceChange']
   workspaceChanging?: boolean
   canChangeModel: boolean
+  onDraftModelChange?: Props['onDraftModelChange']
   isStreaming: boolean
   sendDisabled: boolean
   compactWhenSingleLine: boolean
@@ -795,6 +799,7 @@ const AgentComposerInner = ({
   onWorkspaceChange,
   workspaceChanging,
   canChangeModel,
+  onDraftModelChange,
   isStreaming,
   sendDisabled,
   compactWhenSingleLine,
@@ -804,7 +809,7 @@ const AgentComposerInner = ({
   deferQuickPanel = false,
   resolvedWorkspaceWarning
 }: InnerProps) => {
-  const { updateAgent, updateModel } = useUpdateAgent()
+  const { updateAgent } = useUpdateAgent()
   const { updateSession } = useUpdateSession()
   const scope = TopicType.Session
   const config = getComposerToolConfig(scope)
@@ -852,11 +857,6 @@ const AgentComposerInner = ({
     canonicalAtMutationStart?: ThinkingOption
   } | null>(null)
   const reasoningMutationVersionRef = useRef(0)
-  const pendingReasoningEditRef = useRef<{
-    agentId: string
-    version: number
-    effort: ThinkingOption
-  } | null>(null)
   const activeReasoningOverride =
     reasoningOverride &&
     reasoningOverride.agentId === agent?.id &&
@@ -1299,51 +1299,16 @@ const AgentComposerInner = ({
     },
     [agentId, onAgentChange, sessionId, updateSession]
   )
-
   const handleModelSelect = useCallback(
     async (nextModel?: Model) => {
       if (!agent || !canChangeModel || !nextModel || nextModel.id === model?.id) return
-
-      const nextReasoningEffort = resolveReasoningEffortForModel(nextModel, reasoningEffort) ?? 'default'
-      const pendingReasoningEdit =
-        pendingReasoningEditRef.current?.agentId === agent.id ? pendingReasoningEditRef.current : null
-      const pendingReasoningEffort = pendingReasoningEdit ? { reasoningEffort: pendingReasoningEdit.effort } : {}
-      const previousReasoningOverride = activeReasoningOverride
-      const version = ++reasoningMutationVersionRef.current
-      setReasoningOverride({
-        agentId: agent.id,
-        value: nextReasoningEffort,
-        version
-      })
-
-      const updatedAgent = await updateModel(
-        { agentId: agent.id, modelId: nextModel.id, ...pendingReasoningEffort },
-        { showSuccessToast: false }
-      )
-      if (!updatedAgent) {
-        setReasoningOverride((current) => {
-          if (current?.agentId !== agent.id || current.version !== version) return current
-          if (!previousReasoningOverride) return null
-
-          const previousEditStillPending =
-            pendingReasoningEditRef.current?.agentId === previousReasoningOverride.agentId &&
-            pendingReasoningEditRef.current.version === previousReasoningOverride.version
-          return previousEditStillPending || previousReasoningOverride.canonicalAtMutationStart !== undefined
-            ? previousReasoningOverride
-            : { ...previousReasoningOverride, canonicalAtMutationStart: canonicalReasoningEffort }
-        })
+      if (onDraftModelChange) {
+        onDraftModelChange(nextModel)
         return
       }
-      if (
-        pendingReasoningEdit &&
-        pendingReasoningEditRef.current?.agentId === pendingReasoningEdit.agentId &&
-        pendingReasoningEditRef.current?.version === pendingReasoningEdit.version
-      ) {
-        pendingReasoningEditRef.current = null
-      }
-      setReasoningOverride((current) => (current?.agentId === agent.id && current.version === version ? null : current))
+      await updateSession({ id: sessionId, model: nextModel.id }, { showSuccessToast: false })
     },
-    [activeReasoningOverride, agent, canChangeModel, canonicalReasoningEffort, model?.id, reasoningEffort, updateModel]
+    [agent, canChangeModel, model?.id, onDraftModelChange, sessionId, updateSession]
   )
 
   const handleCreateEmptySession = useCallback(() => {
@@ -1377,7 +1342,6 @@ const AgentComposerInner = ({
 
       const canonicalAtMutationStart = canonicalReasoningEffort
       const version = ++reasoningMutationVersionRef.current
-      pendingReasoningEditRef.current = { agentId: agent.id, version, effort: option }
       setReasoningOverride({
         agentId: agent.id,
         value: option,
@@ -1387,18 +1351,13 @@ const AgentComposerInner = ({
       void updateAgent(
         {
           id: agent.id,
+          ...(model && model.id !== agent.model ? { reasoningValidationModelId: model.id } : {}),
           configuration: { reasoning_effort: option }
         },
         { showSuccessToast: false }
       ).then((updatedAgent) => {
         if (!updatedAgent) return
 
-        if (
-          pendingReasoningEditRef.current?.agentId === agent.id &&
-          pendingReasoningEditRef.current.version === version
-        ) {
-          pendingReasoningEditRef.current = null
-        }
         setReasoningOverride((current) =>
           current?.agentId === agent.id && current.version === version
             ? {
@@ -1410,7 +1369,7 @@ const AgentComposerInner = ({
         )
       })
     },
-    [agent, canonicalReasoningEffort, updateAgent]
+    [agent, canonicalReasoningEffort, model, updateAgent]
   )
   const handleServiceTierChange = useCallback(
     (tier: ServiceTierSelection) => {
