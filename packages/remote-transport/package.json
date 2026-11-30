@@ -1,11 +1,11 @@
 {
   "name": "@cherrystudio/remote-transport",
   "version": "0.2.6",
-  "description": "Cherry Studio encrypted remote access transport using Noise XX and JSON-RPC.",
+  "description": "MEA Cowork encrypted remote access transport using Noise XX and JSON-RPC.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/CherryHQ/cherry-studio.git",
+    "url": "git+https://github.com/nanaya1/cherry-studio.git",
     "directory": "packages/remote-transport"
   },
   "files": [
