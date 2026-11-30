@@ -119,6 +119,16 @@ describe('DeviceConnectionsSettings', () => {
     })
   })
 
+  it('does not offer a Cherry mobile download without a Cowork distribution URL', () => {
+    render(<DeviceConnectionsSettings />)
+
+    expect(screen.queryByRole('button', { name: enUS['deviceConnections.downloadMobile'] })).not.toBeInTheDocument()
+    expect(requestMock).not.toHaveBeenCalledWith(
+      'system.shell.open_external_website',
+      expect.stringContaining('cherryai.com')
+    )
+  })
+
   it('uses all ordered addresses in automatic mode and only the selected address without replacing the invitation', async () => {
     const user = userEvent.setup()
     const invitation = createInvitation('address-selection')

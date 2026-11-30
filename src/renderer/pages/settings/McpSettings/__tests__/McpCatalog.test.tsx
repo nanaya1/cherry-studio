@@ -85,7 +85,7 @@ vi.mock('react-i18next', () => ({
     t: (key: string) =>
       ({
         'common.close': 'Close',
-        'settings.mcp.builtinServers': 'Built-in Servers',
+        'settings.mcp.systemBuiltin': 'System Built-ins',
         'settings.mcp.discover': 'Discover',
         'settings.mcp.marketplaces': 'Marketplaces',
         'settings.mcp.myServers': 'My MCP',
@@ -107,23 +107,30 @@ afterEach(() => {
 })
 
 describe('McpCatalog', () => {
-  it('广场默认展示企业共享，外部知识库仅显式进入或重复点击时查询', async () => {
+  it('发现默认展示系统内置，外部知识库仅显式进入或重复点击时查询', async () => {
     orgSessionMock.authMode = 'management-java'
     const request = vi.spyOn(ipcApi, 'request').mockResolvedValue({ connectors: [] })
     const user = userEvent.setup()
     render(<McpCatalog />)
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Built-in Servers', 'Plaza', 'My MCP'])
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Discover',
+      'My MCP',
+      'System Built-ins',
+      'Shared by Company',
+      'settings.mcp.externalKnowledge.title'
+    ])
     expect(request).not.toHaveBeenCalled()
-    const publicTab = screen.getByRole('tab', { name: 'Plaza' })
-    await user.click(publicTab)
-    expect(screen.getByRole('tab', { name: 'Shared by Company', selected: true })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'System Built-ins', selected: true })).toBeVisible()
+    const discoverTab = screen.getByRole('tab', { name: 'Discover' })
+    await user.click(screen.getByRole('tab', { name: 'Shared by Company' }))
+    expect(screen.getByText('organization catalog')).toBeVisible()
     expect(request).not.toHaveBeenCalled()
     const external = screen.getByRole('tab', { name: 'settings.mcp.externalKnowledge.title' })
     await user.click(external)
     await waitFor(() => expect(screen.getByText('settings.mcp.externalKnowledge.empty')).toBeVisible())
     await user.click(screen.getByRole('tab', { name: 'My MCP' }))
     expect(request.mock.calls.map(([route]) => route)).toEqual(['enterprise.knowledge_connectors.list'])
-    await user.click(publicTab)
+    await user.click(discoverTab)
     expect(request).toHaveBeenCalledTimes(1)
     const reopenedExternal = screen.getByRole('tab', { name: 'settings.mcp.externalKnowledge.title' })
     await user.click(reopenedExternal)
@@ -132,24 +139,24 @@ describe('McpCatalog', () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
     request.mockRestore()
   })
-  it('Java 登录仅展示广场，不恢复市场和服务商', async () => {
+  it('Java 登录在发现页展示企业共享', async () => {
     orgSessionMock.authMode = 'management-java'
     render(<McpCatalog />)
-    expect(screen.getByRole('tab', { name: 'Plaza' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Discover' })).toBeVisible()
     expect(screen.queryByRole('tab', { name: 'Marketplaces' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Providers' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('tab', { name: 'Plaza' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Shared by Company' }))
     expect(screen.getByText('organization catalog')).toBeVisible()
   })
-  // 上游原契约按登录模式显示发现、公共、服务商与我的 MCP，并允许在发现页切换市场。
-  // MEA 连接器目录只保留内置服务器与我的 MCP 两个入口。
-  it('only presents built-in servers and My MCP', async () => {
+  it('only presents system built-ins under Discover without a Java session', async () => {
     const user = userEvent.setup()
     render(<McpCatalog />)
 
-    expect(screen.getByRole('tab', { name: 'Built-in Servers' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'System Built-ins' })).toBeVisible()
     expect(screen.getByRole('tab', { name: 'My MCP' })).toBeVisible()
-    expect(screen.queryByRole('tab', { name: 'Discover' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Discover' })).toBeVisible()
+    expect(screen.queryByRole('tab', { name: 'Shared by Company' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'settings.mcp.externalKnowledge.title' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Plaza' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Providers' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Marketplaces' })).not.toBeInTheDocument()
@@ -158,7 +165,7 @@ describe('McpCatalog', () => {
     await user.click(screen.getByRole('tab', { name: 'My MCP' }))
     expect(screen.getByText('installed catalog false')).toBeVisible()
 
-    await user.click(screen.getByRole('tab', { name: 'Built-in Servers' }))
+    await user.click(screen.getByRole('tab', { name: 'Discover' }))
     expect(screen.getByText('builtin catalog')).toBeVisible()
   })
 })

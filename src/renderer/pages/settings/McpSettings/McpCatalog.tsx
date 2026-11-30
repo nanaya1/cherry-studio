@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
-  Button,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -13,6 +12,7 @@ import {
   TabsList,
   TabsTrigger
 } from '@cherrystudio/ui'
+import { ResourceCatalogTab, ResourceCatalogTabsList } from '@renderer/components/resourceCatalog/ResourceCatalogTabs'
 import { useMcpServers } from '@renderer/hooks/useMcpServer'
 import { useOrgAccountSession } from '@renderer/hooks/useOrgAccountSession'
 import { cn } from '@renderer/utils/style'
@@ -26,24 +26,16 @@ import McpServersList from './McpServersList'
 import OrgConnectorList from './OrgConnectorList'
 import { getMcpProviderLogo, getProviderDisplayName, type ProviderConfig, providers } from './providers/config'
 
-// [enterprise] 组织连接器由发现页三级 tab 上移为目录二级 tab
-// type CatalogTab = 'discover' | 'providers' | 'mine'
-// type CatalogTab = 'discover' | 'org' | 'providers' | 'mine'
-// type CatalogTab = 'builtin' | 'discover' | 'org' | 'providers' | 'mine'
-type CatalogTab = 'builtin' | 'discover' | 'org' | 'providers' | 'mine'
-// type DiscoverTab = 'builtin' | 'marketplace' | 'org'
-type DiscoverTab = 'builtin' | 'marketplace'
+type CatalogTab = 'discover' | 'providers' | 'mine'
 
-const primaryTabClassName =
-  'h-10 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent bg-transparent px-1.5 font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-foreground dark:data-[state=active]:bg-transparent'
-
+const catalogPanelClassName = 'min-h-0 flex-1 pt-3'
 const publicSubtabClassName =
-  'h-7 rounded-md px-2.5 py-0 text-xs after:hidden hover:bg-muted data-[state=active]:bg-muted'
+  'h-8 rounded-md px-2.5 py-0 text-xs after:hidden hover:bg-muted data-[state=active]:bg-muted'
 
-// MEA：连接器仅展示内置服务器和我的 MCP；改为 true 可恢复扩展目录原实现。
+// MEA：连接器展示发现和我的 MCP；改为 true 可恢复扩展目录原实现。
 const showExtendedCatalog = false
 
-export default function McpCatalog() {
+export default function McpCatalog({ search = '' }: { search?: string }) {
   const { t } = useTranslation()
   const { mcpServers } = useMcpServers()
   const { status: accountStatus } = useOrgAccountSession()
@@ -52,10 +44,8 @@ export default function McpCatalog() {
     accountStatus?.phase === 'signed-in' &&
     // (accountStatus.authMode === 'management-exchange' || accountStatus.authMode === 'management-oauth')
     accountStatus.authMode === 'management-java'
-  // const [activeTab, setActiveTab] = useState<CatalogTab>('discover')
-  const [activeTab, setActiveTab] = useState<CatalogTab>('builtin')
+  const [activeTab, setActiveTab] = useState<CatalogTab>('discover')
   const [externalVisit, setExternalVisit] = useState(0)
-  const [discoverTab, setDiscoverTab] = useState<DiscoverTab>('builtin')
   const [selectedProvider, setSelectedProvider] = useState<ProviderConfig | null>(null)
 
   const changeTab = (value: string) => {
@@ -63,124 +53,75 @@ export default function McpCatalog() {
     if (value !== 'providers') setSelectedProvider(null)
   }
 
-  const discoverTabs = (
-    <div role="tablist" aria-label={t('settings.mcp.discover')} className="flex shrink-0 gap-1">
-      <Button
-        role="tab"
-        aria-selected={discoverTab === 'builtin'}
-        variant={discoverTab === 'builtin' ? 'secondary' : 'ghost'}
-        size="sm"
-        className="h-8 rounded-md px-3 font-normal"
-        onClick={() => setDiscoverTab('builtin')}>
-        {t('settings.mcp.builtinServers')}
-      </Button>
-      <Button
-        role="tab"
-        aria-selected={discoverTab === 'marketplace'}
-        variant={discoverTab === 'marketplace' ? 'secondary' : 'ghost'}
-        size="sm"
-        className="h-8 rounded-md px-3 font-normal"
-        onClick={() => setDiscoverTab('marketplace')}>
-        {t('settings.mcp.marketplaces')}
-      </Button>
-      {/* [enterprise] 组织连接器入口已上移至目录二级 tab
-      <Button
-        role="tab"
-        aria-selected={discoverTab === 'org'}
-        variant={discoverTab === 'org' ? 'secondary' : 'ghost'}
-        size="sm"
-        className="h-8 rounded-md px-3 font-normal"
-        onClick={() => setDiscoverTab('org')}>
-        {t('workspace.skillsConnectors.sources.org')}
-      </Button> */}
-    </div>
-  )
-
   return (
     <Tabs value={activeTab} onValueChange={changeTab} className="flex h-full min-h-0 flex-col gap-0">
-      <div className="shrink-0 px-6 pt-5">
-        <TabsList className="h-11 gap-6 rounded-none bg-transparent p-0">
-          {/* MEA：连接器只保留内置服务器和我的 MCP，原目录入口保留在下方注释。 */}
-          <TabsTrigger value="builtin" className={primaryTabClassName}>
-            {t('settings.mcp.builtinServers')}
-          </TabsTrigger>
-          {/* <TabsTrigger value="discover" className={primaryTabClassName}>
-            {t('settings.mcp.discover')}
-          </TabsTrigger> */}
-          {/* [enterprise] 组织连接器从发现页三级 tab 上移至二级
-          {showPublicCatalog ? (
-            <TabsTrigger value="org" className={primaryTabClassName}>
-              {t('workspace.skillsConnectors.sources.org')}
-            </TabsTrigger>
-          ) : null} */}
-          {showPublicCatalog ? (
-            <TabsTrigger value="org" className={primaryTabClassName}>
-              {t('settings.mcp.plaza')}
-            </TabsTrigger>
-          ) : null}
-          {/* <TabsTrigger value="providers" className={primaryTabClassName}>
-            {t('settings.mcp.providers')}
-          </TabsTrigger> */}
-          <TabsTrigger value="mine" className={primaryTabClassName}>
-            {t('settings.mcp.myServers')}
-          </TabsTrigger>
-        </TabsList>
-      </div>
+      <ResourceCatalogTabsList>
+        <ResourceCatalogTab value="discover">{t('settings.mcp.discover')}</ResourceCatalogTab>
+        {/* <ResourceCatalogTab value="providers">{t('settings.mcp.providers')}</ResourceCatalogTab> */}
+        <ResourceCatalogTab value="mine">{t('settings.mcp.myServers')}</ResourceCatalogTab>
+      </ResourceCatalogTabsList>
 
-      <TabsContent value="builtin" className="flex min-h-0 flex-1 flex-col">
-        <Scrollbar className="@container/mcp-discover min-h-0 flex-1 px-6 pt-5 pb-6">
-          <BuiltinMcpServerList variant="catalog" />
-        </Scrollbar>
-      </TabsContent>
-
-      {/* MEA：停用发现页及内置/市场切换，保留原实现以便恢复。 */}
-      {showExtendedCatalog && (
-        <TabsContent value="discover" className="flex min-h-0 flex-1 flex-col">
-          <Scrollbar className="@container/mcp-discover min-h-0 flex-1 px-6 pt-5 pb-6">
-            {discoverTab === 'builtin' ? (
-              <BuiltinMcpServerList variant="catalog" toolbarStart={discoverTabs} />
-            ) : (
-              // [enterprise] 原组织连接器分支已上移至独立二级 tab
-              // <OrgConnectorList variant="catalog" toolbarStart={discoverTabs} />
-              <McpMarketList variant="catalog" toolbarStart={discoverTabs} />
+      <TabsContent value="discover" className={cn(catalogPanelClassName, 'flex flex-col')}>
+        <Tabs
+          key={String(showPublicCatalog)}
+          defaultValue="builtin"
+          variant="underline"
+          activationMode="manual"
+          className="min-h-0 flex-1 gap-0">
+          <TabsList aria-label={t('settings.mcp.discover')} className="mx-6 shrink-0 gap-1">
+            <TabsTrigger value="builtin" className={publicSubtabClassName}>
+              {t('settings.mcp.systemBuiltin', { defaultValue: t('settings.mcp.builtinServers') })}
+            </TabsTrigger>
+            {showPublicCatalog && (
+              <>
+                <TabsTrigger value="connectors" className={publicSubtabClassName}>
+                  {t('settings.mcp.publicConnectors')}
+                </TabsTrigger>
+                {/* MEA:external-knowledge-connectors 显式激活才查询，重复点击重新查询。 */}
+                <TabsTrigger
+                  value="external"
+                  className={publicSubtabClassName}
+                  onMouseDown={(event) => {
+                    if (event.button === 0 && !event.ctrlKey) setExternalVisit((value) => value + 1)
+                  }}>
+                  {t('settings.mcp.externalKnowledge.title')}
+                </TabsTrigger>
+              </>
             )}
-          </Scrollbar>
-        </TabsContent>
-      )}
-
-      {/* [enterprise] 停用组织连接器目录内容，保留原实现以便恢复。 */}
-      {/* MEA:enterprise-java-resources 仅恢复公共入口，其他扩展目录继续停用。 */}
-      {/* {showExtendedCatalog && showPublicCatalog ? ( */}
-      {showPublicCatalog ? (
-        <TabsContent value="org" className="flex min-h-0 flex-1 flex-col">
-          <Tabs defaultValue="connectors" variant="underline" activationMode="manual" className="min-h-0 flex-1 gap-0">
-            <TabsList className="mx-6 mt-3 shrink-0 gap-1">
-              <TabsTrigger value="connectors" className={publicSubtabClassName}>
-                {t('settings.mcp.publicConnectors')}
+            {showExtendedCatalog && (
+              <TabsTrigger value="marketplace" className={publicSubtabClassName}>
+                {t('settings.mcp.marketplaces')}
               </TabsTrigger>
-              {/* MEA:external-knowledge-connectors 显式激活才查询，重复点击重新查询。 */}
-              <TabsTrigger
-                value="external"
-                className={publicSubtabClassName}
-                onMouseDown={(event) => {
-                  if (event.button === 0 && !event.ctrlKey) setExternalVisit((value) => value + 1)
-                }}>
-                {t('settings.mcp.externalKnowledge.title')}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="connectors" className="min-h-0">
+            )}
+          </TabsList>
+          <TabsContent value="builtin" className="min-h-0">
+            <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
+              <BuiltinMcpServerList variant="catalog" />
+            </Scrollbar>
+          </TabsContent>
+          {showPublicCatalog && (
+            <>
+              <TabsContent value="connectors" className="min-h-0">
+                <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
+                  <OrgConnectorList variant="catalog" search={search} />
+                </Scrollbar>
+              </TabsContent>
+              <TabsContent value="external" className="min-h-0">
+                <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
+                  <ExternalKnowledgeConnectorList visit={externalVisit} search={search} />
+                </Scrollbar>
+              </TabsContent>
+            </>
+          )}
+          {showExtendedCatalog && (
+            <TabsContent value="marketplace" className="min-h-0">
               <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
-                <OrgConnectorList variant="catalog" />
+                <McpMarketList variant="catalog" />
               </Scrollbar>
             </TabsContent>
-            <TabsContent value="external" className="min-h-0">
-              <Scrollbar className="@container/mcp-discover h-full px-6 py-5">
-                <ExternalKnowledgeConnectorList visit={externalVisit} />
-              </Scrollbar>
-            </TabsContent>
-          </Tabs>
-        </TabsContent>
-      ) : null}
+          )}
+        </Tabs>
+      </TabsContent>
 
       {/* MEA：停用服务商目录内容，保留原实现以便恢复。 */}
       {showExtendedCatalog && (
@@ -222,8 +163,8 @@ export default function McpCatalog() {
         </TabsContent>
       )}
 
-      <TabsContent value="mine" className="min-h-0 flex-1">
-        <McpServersList variant="catalog" showTitle={false} />
+      <TabsContent value="mine" className={catalogPanelClassName}>
+        <McpServersList variant="catalog" showTitle={false} search={search} showAdd={false} />
       </TabsContent>
 
       {/* MEA：服务商入口停用后不挂载详情弹窗，原逻辑保留。 */}

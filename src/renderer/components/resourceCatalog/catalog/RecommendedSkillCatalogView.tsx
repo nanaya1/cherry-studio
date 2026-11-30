@@ -192,13 +192,13 @@ export function RecommendedSkillCatalogView({ search, onViewInstalled }: Recomme
 
   return (
     <Scrollbar className="h-full">
-      <div className="mx-auto w-full px-6 py-4">
+      <div className="mx-auto w-full px-6 pt-3 pb-4">
         <div className="mb-4 flex gap-1 overflow-x-auto">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setIndustry('all')}
-            className={industry === 'all' ? 'h-7 bg-muted px-2.5 text-xs' : 'h-7 px-2.5 text-muted-foreground text-xs'}>
+            className={industry === 'all' ? 'h-8 bg-muted px-2.5 text-xs' : 'h-8 px-2.5 text-muted-foreground text-xs'}>
             {t('workspace.skill_catalog.all')}
           </Button>
           <Button
@@ -207,7 +207,7 @@ export function RecommendedSkillCatalogView({ search, onViewInstalled }: Recomme
             onClick={() => setIndustry('universal')}
             aria-pressed={industry === 'universal'}
             className={
-              industry === 'universal' ? 'h-7 bg-muted px-2.5 text-xs' : 'h-7 px-2.5 text-muted-foreground text-xs'
+              industry === 'universal' ? 'h-8 bg-muted px-2.5 text-xs' : 'h-8 px-2.5 text-muted-foreground text-xs'
             }>
             {t('workspace.skill_catalog.universal')}
           </Button>
@@ -218,7 +218,7 @@ export function RecommendedSkillCatalogView({ search, onViewInstalled }: Recomme
               size="sm"
               onClick={() => setIndustry(item.code)}
               className={
-                industry === item.code ? 'h-7 bg-muted px-2.5 text-xs' : 'h-7 px-2.5 text-muted-foreground text-xs'
+                industry === item.code ? 'h-8 bg-muted px-2.5 text-xs' : 'h-8 px-2.5 text-muted-foreground text-xs'
               }>
               {item.name}
             </Button>

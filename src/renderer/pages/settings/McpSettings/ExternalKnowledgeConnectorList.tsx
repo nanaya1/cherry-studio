@@ -10,7 +10,7 @@ import type { ExternalKnowledgeConnectorItem } from '@shared/ipc/schemas/enterpr
 import { getConnectorFallbackStyle, getConnectorInitial } from './connectorAvatar'
 
 /** MEA:external-knowledge-connectors 仅标签激活时挂载，每次进入读取一次，离开不停止已有连接 */
-export default function ExternalKnowledgeConnectorList({ visit }: { visit: number }) {
+export default function ExternalKnowledgeConnectorList({ visit, search = '' }: { visit: number; search?: string }) {
   const { t } = useTranslation()
   const [items, setItems] = useState<ExternalKnowledgeConnectorItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -80,14 +80,23 @@ export default function ExternalKnowledgeConnectorList({ visit }: { visit: numbe
         {t('settings.mcp.externalKnowledge.loadError')}
       </div>
     )
+  const keyword = search.trim().toLowerCase()
+  const visibleItems = items.filter((item) =>
+    [item.name, item.description].some((value) => value?.toLowerCase().includes(keyword))
+  )
   if (items.length === 0)
     return (
       <div className="py-10 text-center text-muted-foreground text-sm">{t('settings.mcp.externalKnowledge.empty')}</div>
     )
 
+  if (visibleItems.length === 0)
+    return (
+      <div className="py-10 text-center text-muted-foreground text-sm">{t('library.empty_state.no_match_title')}</div>
+    )
+
   return (
     <div className="grid @[1120px]/mcp-discover:grid-cols-4 @[560px]/mcp-discover:grid-cols-2 @[840px]/mcp-discover:grid-cols-3 grid-cols-1 gap-3">
-      {items.map((item) => (
+      {visibleItems.map((item) => (
         <div
           key={item.resourceKey}
           className="flex min-h-36 min-w-0 flex-col rounded-lg border border-border-subtle bg-card p-3.5">
@@ -110,7 +119,7 @@ export default function ExternalKnowledgeConnectorList({ visit }: { visit: numbe
             <div className="flex items-center gap-2">
               {busy.has(item.resourceKey) ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : null}
               <span className="text-muted-foreground text-xs">
-                {t(item.isActive ? 'common.enabled' : 'common.disabled')}
+                {t(item.isActive ? 'common.enabled' : 'library.config.tools.inactive_badge')}
               </span>
               <Switch
                 checked={item.isActive}

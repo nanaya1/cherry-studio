@@ -171,7 +171,6 @@ vi.mock('electron', () => ({
 
 vi.mock('@main/core/profiles', async () => await import('../../core/profiles/ProfileRuntimeContext'))
 vi.mock('@electron-toolkit/utils', () => ({ optimizer: { watchWindowShortcuts: vi.fn() } }))
-vi.mock('@main/utils/appEdition', () => ({ getAppEdition: vi.fn(() => 'global') }))
 
 vi.mock('@main/utils/windowUtil', () => ({
   getWindowsBackgroundMaterial: vi.fn(() => undefined),
@@ -200,7 +199,6 @@ import { shell } from 'electron'
 
 import { setProfileLaunchContext } from '@main/core/profiles/ProfileRuntimeContext'
 import { WindowType } from '@main/core/window/types'
-import { getAppEdition } from '@main/utils/appEdition'
 import type * as ExternalUrlSafety from '@main/utils/externalUrlSafety'
 import { isSafeExternalUrl } from '@main/utils/externalUrlSafety'
 import { IpcChannel } from '@shared/IpcChannel'
@@ -418,7 +416,6 @@ describe('MainWindowService', () => {
       platformState.isMac = true
       Object.assign(app, { runningUnderARM64Translation: true })
       prefValues['app.language'] = 'en-US'
-      vi.mocked(getAppEdition).mockReturnValue('global')
       vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 1, checkboxChecked: false })
     })
 
@@ -427,26 +424,28 @@ describe('MainWindowService', () => {
       delete prefValues['app.language']
     })
 
-    it.each([
-      ['cn', 'en-US', 'https://cherryai.com.cn/download'],
-      ['cn', 'zh-CN', 'https://cherryai.com.cn/download'],
-      ['global', 'zh-CN', 'https://cherryai.com/download'],
-      ['global', 'en-US', 'https://cherryai.com/download']
-    ] as const)('opens the %s download page with %s UI only after confirmation', async (edition, language, url) => {
-      vi.mocked(getAppEdition).mockReturnValue(edition)
-      prefValues['app.language'] = language
-      vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false })
-      ;(svc as any).setupWindowEvents(win)
+    it.each(['zh-CN', 'en-US'] as const)(
+      'shows the architecture warning with %s UI without opening a vendor website',
+      async (language) => {
+        prefValues['app.language'] = language
+        ;(svc as any).setupWindowEvents(win)
 
-      expect(shell.openExternal).not.toHaveBeenCalled()
-      win.emit('show')
+        expect(shell.openExternal).not.toHaveBeenCalled()
+        win.emit('show')
 
-      await vi.waitFor(() => expect(shell.openExternal).toHaveBeenCalledWith(url))
-      expect(dialog.showMessageBox).toHaveBeenCalledWith(
-        win,
-        expect.objectContaining({ type: 'warning', cancelId: 1, detail: expect.stringContaining('Apple') })
-      )
-    })
+        await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledOnce())
+        expect(shell.openExternal).not.toHaveBeenCalled()
+        expect(dialog.showMessageBox).toHaveBeenCalledWith(
+          win,
+          expect.objectContaining({
+            type: 'warning',
+            buttons: expect.any(Array),
+            cancelId: 0,
+            detail: expect.stringContaining('Apple')
+          })
+        )
+      }
+    )
 
     it('defers a hidden launch until first show and does not repeat after reopening or rebuilding', async () => {
       ;(svc as any).suppressInitialLaunchShow = true

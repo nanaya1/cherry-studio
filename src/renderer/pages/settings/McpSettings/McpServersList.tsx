@@ -1,5 +1,5 @@
 import { useMatches, useNavigate } from '@tanstack/react-router'
-import { Check, ChevronDown, Filter, Plus } from 'lucide-react'
+import { Check, Filter } from 'lucide-react'
 import type { FC } from 'react'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,23 +30,20 @@ import { toast } from '@renderer/services/toast'
 // import type { AppRouter } from '@renderer/types/router'
 import { matchKeywordsInString } from '@renderer/utils/match'
 import { cn } from '@renderer/utils/style'
-import type { CreateMcpServerDto } from '@shared/data/api/schemas/mcpServers'
 import type { ProtocolMcpInstallRequest } from '@shared/data/types/mcpProtocolInstall'
 import type { McpServer } from '@shared/data/types/mcpServer'
 import { isExternalKnowledgeConnector } from '@shared/utils/externalKnowledgeConnector'
 import { isBrowserMcpServer } from '@shared/utils/mcp'
 
-import AddMcpServerModal from './AddMcpServerModal'
 import McpProtocolInstallDialog from './McpProtocolInstallDialog'
+import { McpServerAddMenu } from './McpServerAddMenu'
 import McpServerCard from './McpServerCard'
 import McpSettings from './McpSettings'
-import QuickCreateMcpServerDialog from './QuickCreateMcpServerDialog'
 
 const logger = loggerService.withContext('McpServersList')
 // 停用原路由 API 实例（配合下方 useMatches 方案；恢复时取消注释即可）：
 // const mcpServersRouteApi = getRouteApi('/settings/mcp/servers')
 
-type ImportMethod = 'json' | 'dxt' | 'mcpb'
 type McpServerFilter = 'all' | 'enabled' | 'disabled' | 'stdio' | 'sse' | 'streamableHttp' | 'builtin'
 const FILTER_OPTIONS: { value: McpServerFilter; labelKey?: string; label?: string }[] = [
   { value: 'all', labelKey: 'models.all' },
@@ -64,10 +61,17 @@ const CATALOG_FILTER_OPTIONS = FILTER_OPTIONS.filter(({ value }) => ['all', 'ena
 interface McpServersListProps {
   variant?: 'settings' | 'catalog'
   showTitle?: boolean
+  search?: string
+  showAdd?: boolean
 }
 
-const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTitle = true }) => {
-  const { mcpServers, addMcpServer, reorderMcpServers, refetch } = useMcpServers()
+const McpServersList: FC<McpServersListProps> = ({
+  variant = 'settings',
+  showTitle = true,
+  search: catalogSearch,
+  showAdd = true
+}) => {
+  const { mcpServers, reorderMcpServers, refetch } = useMcpServers()
   const { t } = useTranslation()
   const navigate = useNavigate()
   // 停用原路由 API 读取（MEA 定制注释保留）：本组件同时作为 catalog 变体嵌入
@@ -81,11 +85,7 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
     const match = matches.find((m) => m.routeId === '/settings/mcp/servers')
     return match?.search ?? {}
   }, [matches])
-  const [isAddModalVisible, setIsAddModalVisible] = useState(false)
-  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false)
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState(false)
-  const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false)
-  const [modalType, setModalType] = useState<ImportMethod>('json')
   const [filter, setFilter] = useState<McpServerFilter>('all')
   const [selectedServerId, setSelectedServerId] = useState<string | null>(null)
   const [protocolInstallQueue, setProtocolInstallQueue] = useState<ProtocolMcpInstallRequest[]>([])
@@ -95,7 +95,7 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
 
   const [searchText, setSearchText] = useState('')
   // Keep typing responsive: the list re-filters on the deferred value.
-  const deferredSearchText = useDeferredValue(searchText)
+  const deferredSearchText = useDeferredValue(catalogSearch ?? searchText)
 
   const updateProtocolInstallQueue = useCallback(
     (update: (queue: ProtocolMcpInstallRequest[]) => ProtocolMcpInstallRequest[]) => {
@@ -203,31 +203,6 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
 
   const isCatalog = variant === 'catalog'
 
-  const handleQuickCreate = useCallback(
-    async (dto: CreateMcpServerDto) => {
-      const newServer = await addMcpServer(dto)
-      // 连接器目录内创建后继续停留在当前页面；设置页保留原编辑跳转。
-      if (!isCatalog) {
-        void navigate({ to: `/settings/mcp/settings/${newServer.id}` })
-      }
-      toast.success(t('settings.mcp.addSuccess'))
-    },
-    [addMcpServer, isCatalog, navigate, t]
-  )
-
-  const handleAddServerSuccess = useCallback(
-    async (dtos: CreateMcpServerDto[]): Promise<McpServer[]> => {
-      const created: McpServer[] = []
-      for (const dto of dtos) {
-        created.push(await addMcpServer(dto))
-      }
-      setIsAddModalVisible(false)
-      toast.success(t('settings.mcp.addSuccess'))
-      return created
-    },
-    [addMcpServer, t]
-  )
-
   const handleProtocolInstall = useCallback(async () => {
     if (!protocolInstallRequest) return
 
@@ -259,38 +234,7 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
     openProtocolServer(lastCreatedServer.id)
   }, [openProtocolServer, protocolInstallRequest, refetch, removeProtocolInstallRequest, t])
 
-  const handleManualAdd = useCallback(() => {
-    setIsAddMenuOpen(false)
-    setIsQuickCreateOpen(true)
-  }, [])
-
-  const handleImport = useCallback((importMethod: ImportMethod) => {
-    setIsAddMenuOpen(false)
-    setModalType(importMethod)
-    setIsAddModalVisible(true)
-  }, [])
-
   const selectedServer = selectedServerId ? mcpServers.find((server) => server.id === selectedServerId) : undefined
-
-  const addServerMenu = (
-    <Popover open={isAddMenuOpen} onOpenChange={setIsAddMenuOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" size="sm">
-          <Plus className="size-3" />
-          {t('common.add')}
-          <ChevronDown className="size-3" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" side="bottom" className="w-auto p-1">
-        <MenuList className="gap-1">
-          <MenuItem label={t('settings.mcp.addServer.create')} onClick={handleManualAdd} />
-          <MenuItem label={t('settings.mcp.addServer.importFrom.json')} onClick={() => handleImport('json')} />
-          <MenuItem label={t('settings.mcp.addServer.importFrom.dxt')} onClick={() => handleImport('dxt')} />
-          <MenuItem label={t('settings.mcp.addServer.importFrom.mcpb')} onClick={() => handleImport('mcpb')} />
-        </MenuList>
-      </PopoverContent>
-    </Popover>
-  )
 
   const catalogFilters = (
     <div role="tablist" aria-label={t('settings.mcp.filter.label')} className="flex min-w-0 flex-wrap gap-1">
@@ -303,7 +247,9 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
           size="sm"
           className="h-8 rounded-md px-3 font-normal"
           onClick={() => setFilter(option.value)}>
-          {option.label ?? t(option.labelKey!)}
+          {option.value === 'disabled'
+            ? t('library.config.tools.inactive_badge')
+            : (option.label ?? t(option.labelKey!))}
         </Button>
       ))}
     </div>
@@ -312,17 +258,7 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
   const headerActions = (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
       <EnvironmentDependencies mini />
-      {isCatalog ? (
-        <CollapsibleSearchBar
-          onSearch={setSearchText}
-          placeholder={t('settings.mcp.search.placeholder')}
-          tooltip={t('settings.mcp.search.tooltip')}
-          maxWidth={256}
-          collapsedSize={32}
-          animated={false}
-        />
-      ) : null}
-      {addServerMenu}
+      {showAdd && <McpServerAddMenu isCatalog={isCatalog} label={t('common.add')} />}
     </div>
   )
 
@@ -330,7 +266,7 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
     <div
       className={cn(
         'flex w-full min-w-0 flex-1 flex-col overflow-hidden px-6 pb-6',
-        isCatalog ? 'h-full pt-7' : 'h-[calc(100vh-var(--navbar-height))] gap-2 pt-3'
+        isCatalog ? 'h-full' : 'h-[calc(100vh-var(--navbar-height))] gap-2 pt-3'
       )}>
       <div className={cn('mx-auto flex min-h-0 w-full flex-1 flex-col', isCatalog ? 'max-w-none' : 'max-w-3xl')}>
         {isCatalog ? (
@@ -445,21 +381,6 @@ const McpServersList: FC<McpServersListProps> = ({ variant = 'settings', showTit
           </div>
         </div>
       </div>
-
-      <QuickCreateMcpServerDialog
-        open={isQuickCreateOpen}
-        onOpenChange={setIsQuickCreateOpen}
-        existingServers={mcpServers}
-        onCreate={handleQuickCreate}
-      />
-
-      <AddMcpServerModal
-        visible={isAddModalVisible}
-        onClose={() => setIsAddModalVisible(false)}
-        onSuccess={handleAddServerSuccess}
-        existingServers={mcpServers} // 傳遞現有的伺服器列表
-        initialImportMethod={modalType}
-      />
 
       {protocolInstallRequest && (
         <McpProtocolInstallDialog

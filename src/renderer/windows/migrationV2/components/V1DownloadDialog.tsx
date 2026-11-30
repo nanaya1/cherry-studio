@@ -22,16 +22,9 @@ import {
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onDownload: () => void
 }
 
-// onDownload 回调暂时未使用，等恢复「下载 V1」入口时再把 _onDownload 改回 onDownload。
-export const V1DownloadDialog: FC<Props> = ({
-  open,
-  onOpenChange,
-  // oxlint-disable-next-line no-unused-vars
-  onDownload: _onDownload
-}) => {
+export const V1DownloadDialog: FC<Props> = ({ open, onOpenChange }) => {
   const { t } = useTranslation()
 
   return (
@@ -45,11 +38,6 @@ export const V1DownloadDialog: FC<Props> = ({
           <DialogClose asChild>
             <Button variant="outline">{t('migration.error.v1_fallback.dismiss')}</Button>
           </DialogClose>
-          {/* 「下载 V1 版本」按钮暂时隐藏：跳转目标属 Cherry 厂商云。恢复时把 null 换成 ( */}
-          {/* <Button variant="emphasis" onClick={onDownload}> */}
-          {/*   <ExternalLink size={13} /> */}
-          {/*   {t('migration.error.v1_fallback.download')} */}
-          {/* </Button> */}
         </DialogFooter>
       </DialogContent>
     </Dialog>

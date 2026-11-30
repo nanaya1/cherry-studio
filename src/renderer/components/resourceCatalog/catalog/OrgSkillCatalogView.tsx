@@ -124,7 +124,7 @@ export function OrgSkillCatalogView({ search = '' }: OrgSkillCatalogViewProps) {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full flex-col px-6 py-4">
+    <div className="mx-auto flex h-full w-full flex-col px-6 pt-3 pb-4">
       {/* [enterprise] 分类筛选 tab：全部 / 待分类 固定，其余为分类并集（对齐推荐视图 tab 栏形态） */}
       {skills.length > 0 ? (
         <div className="mb-4 flex gap-1 overflow-x-auto">
@@ -133,7 +133,7 @@ export function OrgSkillCatalogView({ search = '' }: OrgSkillCatalogViewProps) {
             size="sm"
             onClick={() => setCategoryFilter('all')}
             className={
-              categoryFilter === 'all' ? 'h-7 bg-muted px-2.5 text-xs' : 'h-7 px-2.5 text-muted-foreground text-xs'
+              categoryFilter === 'all' ? 'h-8 bg-muted px-2.5 text-xs' : 'h-8 px-2.5 text-muted-foreground text-xs'
             }>
             {t('workspace.skill_catalog.all')}
           </Button>
@@ -144,8 +144,8 @@ export function OrgSkillCatalogView({ search = '' }: OrgSkillCatalogViewProps) {
             aria-pressed={categoryFilter === 'uncategorized'}
             className={
               categoryFilter === 'uncategorized'
-                ? 'h-7 bg-muted px-2.5 text-xs'
-                : 'h-7 px-2.5 text-muted-foreground text-xs'
+                ? 'h-8 bg-muted px-2.5 text-xs'
+                : 'h-8 px-2.5 text-muted-foreground text-xs'
             }>
             {t('workspace.skill_catalog.uncategorized')}
           </Button>
@@ -157,8 +157,8 @@ export function OrgSkillCatalogView({ search = '' }: OrgSkillCatalogViewProps) {
               onClick={() => setCategoryFilter(item.code)}
               className={
                 categoryFilter === item.code
-                  ? 'h-7 bg-muted px-2.5 text-xs'
-                  : 'h-7 px-2.5 text-muted-foreground text-xs'
+                  ? 'h-8 bg-muted px-2.5 text-xs'
+                  : 'h-8 px-2.5 text-muted-foreground text-xs'
               }>
               {item.name}
             </Button>
