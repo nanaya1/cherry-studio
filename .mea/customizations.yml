@@ -191,6 +191,47 @@ customizations:
       - src/main/services/oauth/__tests__/GatewayOAuthConfigs.test.ts
       - src/main/services/oauth/runtime/__tests__/DeepLinkCallbackTransport.test.ts
 
+  - id: cherry-service-access
+    title: Disable upstream Cherry service entry points
+    owner: main
+    behavior: Keep Cherry vendor APIs, release downloads and vendor links disabled in MEA Cowork. CN packaging does not embed the upstream update feed.
+    markers:
+      - MEA:cherry-service-access
+    touchpoints:
+      - electron-builder.cn.config.cjs
+      - src/main/services/AppUpdaterService.ts
+      - src/main/services/MainWindowService.ts
+      - src/main/services/mediaProtocol/MediaProtocolService.ts
+      - src/main/services/webview/WebviewService.ts
+      - src/main/services/cherryCloud/CherryCloudService.ts
+      - src/main/utils/mobileAppDownload.ts
+      - src/main/utils/remoteFetch.ts
+      - src/main/services/oauth/CherryInOAuthConfig.ts
+      - src/main/ai/skills/cherrySkillMarketplace.ts
+      - src/main/ai/provider/config.ts
+      - src/main/ai/provider/listModels.ts
+      - src/main/ai/utils/customFetch.ts
+      - src/main/ai/localModel/acquisition/downloadEngine.ts
+      - src/shared/utils/cherryServiceUrl.ts
+    tests:
+      - src/main/services/__tests__/AppUpdaterService.test.ts
+      - src/main/services/__tests__/MainWindowService.test.ts
+      - src/main/services/mediaProtocol/__tests__/MediaProtocolService.test.ts
+      - src/main/services/webview/__tests__/WebviewService.test.ts
+      - src/shared/utils/__tests__/cherryServiceUrl.test.ts
+      - src/main/utils/__tests__/mobileAppDownload.test.ts
+
+  - id: manual-update-download
+    title: MEA Cowork unpublished update guidance
+    owner: renderer
+    behavior: A manual check with an unpublished update shows the update status without redirecting to Cherry Studio releases.
+    markers:
+      - MEA:manual-update-download
+    touchpoints:
+      - src/renderer/windows/main/hooks/useAppUpdateHandler.ts
+    tests:
+      - src/renderer/windows/main/hooks/__tests__/useAppUpdateHandler.test.ts
+
   - id: architecture-warning
     title: MEA Cowork Apple Silicon installation guidance
     owner: main

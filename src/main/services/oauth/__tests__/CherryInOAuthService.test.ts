@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('@shared/utils/constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/utils/constants')>()),
+  ENABLE_CHERRY_OFFICIAL_SERVICES: true
+}))
+
 const runtimeMocks = vi.hoisted(() => ({
   getValidAccessToken: vi.fn(),
   authenticatedFetch: vi.fn(),

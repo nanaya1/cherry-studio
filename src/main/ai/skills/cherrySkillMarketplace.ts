@@ -15,6 +15,7 @@ import {
   type MarketplaceSkillDetail,
   type MarketplaceSkillPage
 } from '@shared/types/skillMarketplace'
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { CHERRY_SKILL_MARKETPLACE_URL, summarizeMarketplaceSkill } from '@shared/utils/cherrySkillMarketplace'
 
 import {
@@ -28,6 +29,7 @@ import { createTempDir, safeRemoveDirectory, sanitizeFolderName } from './skillP
 const MAX_MARKETPLACE_JSON_BYTES = 16 * 1024 * 1024
 
 async function readMarketplace<T>(url: string, read: (response: Response) => Promise<T>, timeout = 15_000): Promise<T> {
+  if (isBlockedCherryServiceUrl(url)) throw new Error('CherryIN skill marketplace is disabled')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {

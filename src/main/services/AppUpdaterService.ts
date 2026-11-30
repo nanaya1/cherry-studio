@@ -23,7 +23,7 @@ import type { AppUpdaterNotAvailablePayload } from '@shared/ipc/schemas/app'
 import type { OutputFor } from '@shared/ipc/types'
 import type { AppEdition } from '@shared/types/appEdition'
 import type { FailureFacts } from '@shared/types/errorReporting'
-import { APP_NAME } from '@shared/utils/constants'
+import { APP_NAME, ENABLE_CHERRY_OFFICIAL_SERVICES } from '@shared/utils/constants'
 import { isCancellation } from '@shared/utils/errorReporting'
 import {
   hasMultiLanguageReleaseNotes,
@@ -291,7 +291,8 @@ export class AppUpdaterService extends BaseService {
     | { status: 'current'; currentVersion: string }
     | { status: 'available'; currentVersion: string; version: string }
   > {
-    if (this.isPortable()) return { status: 'unsupported' }
+    // MEA:cherry-service-access Existing packages can still contain the upstream updater config.
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES || this.isPortable()) return { status: 'unsupported' }
     const { currentVersion, updateChannel, updateHeaders } = await this.getUpdateRequest()
     const updater = new ReleaseNotesUpdater()
     updater.logger = logger as Logger
@@ -347,6 +348,9 @@ export class AppUpdaterService extends BaseService {
    * broadcast (see `registerAutoUpdaterListeners`), not the return value.
    */
   private async performUpdateCheck() {
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES) {
+      return { currentVersion: app.getVersion(), updateInfo: null }
+    }
     void application.get('AnalyticsService').trackAppUpdate()
 
     if (this.isPortable()) {
@@ -389,6 +393,7 @@ export class AppUpdaterService extends BaseService {
   }
 
   public quitAndInstall() {
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES) return
     application.markQuitting()
     setImmediate(() => autoUpdater.quitAndInstall(true, true))
   }

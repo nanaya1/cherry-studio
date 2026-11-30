@@ -3,16 +3,12 @@ import { useTranslation } from 'react-i18next'
 
 import { loggerService } from '@logger'
 import { useAppUpdateState } from '@renderer/hooks/useAppUpdateState'
-import { ipcApi, useIpcOn } from '@renderer/ipc'
+import { useIpcOn } from '@renderer/ipc'
 import { popup } from '@renderer/services/popup'
 import { toast } from '@renderer/services/toast'
 import type { CacheAppUpdateState } from '@shared/data/cache/cacheValueTypes'
 
 const logger = loggerService.withContext('useAppUpdateHandler')
-
-// Canonical manual download offered when the managed feed withholds the
-// install's version. Mirrors the Releases link on the About settings page.
-const GITHUB_RELEASES_URL = 'https://github.com/CherryHQ/cherry-studio/releases'
 
 /** Map updater failures to i18n keys. Never surface the raw HTTP body. */
 export function getManualUpdateErrorMessageKey(
@@ -53,24 +49,14 @@ export function useAppUpdateHandler() {
     updateAppUpdateState({ checking: false, manualCheck: false, lastErrorKey: null })
     // Only surface the result for a user-initiated check.
     if (!manualCheckRef.current) return
-    // A withheld feed (withdrawn, staged, or stale target) is not "up to date":
-    // explain and offer the canonical manual download instead of the latest-version toast.
     if (!(payload?.isCurrent ?? true)) {
-      void popup
-        .confirm({
-          title: t('settings.about.updateError'),
-          content: t('settings.about.updateNotPublished'),
-          okText: t('settings.about.releases.button'),
-          cancelText: t('common.cancel'),
-          icon: null
-        })
-        .then((openReleases) => {
-          if (openReleases) {
-            void ipcApi.request('system.shell.open_website', GITHUB_RELEASES_URL).catch((error: unknown) => {
-              logger.error('Failed to open releases page', error as Error)
-            })
-          }
-        })
+      // MEA:manual-update-download Use an informational dialog while no Cowork download URL is configured.
+      // Upstream opened https://github.com/CherryHQ/cherry-studio/releases after confirmation.
+      void popup.info({
+        title: t('settings.about.updateError'),
+        content: t('settings.about.updateNotPublished'),
+        icon: null
+      })
       return
     }
     toast.success(t('settings.about.updateNotAvailable'))

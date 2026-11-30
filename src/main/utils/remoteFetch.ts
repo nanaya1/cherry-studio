@@ -7,6 +7,7 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 import { application } from '@application'
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 
 import { type ResolvedRemoteFetchUrl, resolveRemoteFetchUrl } from './remoteUrlSafety'
 
@@ -110,6 +111,7 @@ async function fetchRemoteResponse(
   redirectsRemaining: number,
   destination?: string
 ): Promise<{ body: Buffer; headers: IncomingHttpHeaders; url: string }> {
+  if (isBlockedCherryServiceUrl(url)) throw new Error('Cherry services are disabled')
   const target = await resolveRemoteFetchUrl(url, {
     signal,
     allowPrivateNetwork:

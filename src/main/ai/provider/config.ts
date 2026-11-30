@@ -27,6 +27,7 @@ import {
   withoutTrailingApiVersion,
   withoutTrailingSlash
 } from '@shared/utils/api'
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { isGenerateImageModel } from '@shared/utils/model'
 import {
   isAzureOpenAIProvider,
@@ -221,6 +222,7 @@ export async function resolveProviderAiSdkConfig(
   const aiSdkProviderId = appProviderIds[resolveAiSdkProviderId(provider, endpointType)]
 
   const formattedBaseUrl = formatBaseURL(baseUrl, provider, endpointType)
+  if (isBlockedCherryServiceUrl(formattedBaseUrl)) throw new Error('Cherry model services are disabled')
   const { baseURL, endpoint } = routeToEndpoint(formattedBaseUrl)
   const imageExtensionPreset = IMAGE_EXTENSION_PRESETS.find((preset) => matchesPreset(provider, preset))
 

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { XUELANG_API_HOST } from '@shared/utils/constants'
 
 const CHERRYIN_CONFIG = {
@@ -31,6 +32,7 @@ export const isGatewayProviderId = (providerId: string): providerId is GatewayPr
 export { CHERRYIN_CONFIG }
 
 export function validateGatewayApiHost(providerId: GatewayProviderId, apiHost: string): void {
+  if (isBlockedCherryServiceUrl(apiHost)) throw new CherryInOAuthServiceError('CherryIN services are disabled')
   if (!(GATEWAY_OAUTH_CONFIGS[providerId].ALLOWED_HOSTS as readonly string[]).includes(apiHost)) {
     throw new CherryInOAuthServiceError(`Unauthorized API host: ${apiHost}`)
   }
@@ -48,9 +50,7 @@ export class CherryInOAuthServiceError extends Error {
 }
 
 export function validateCherryInApiHost(apiHost: string): void {
-  if (!(CHERRYIN_CONFIG.ALLOWED_HOSTS as readonly string[]).includes(apiHost)) {
-    throw new CherryInOAuthServiceError(`Unauthorized API host: ${apiHost}`)
-  }
+  validateGatewayApiHost('cherryin', apiHost)
 }
 
 const ApiKeyItemSchema = z

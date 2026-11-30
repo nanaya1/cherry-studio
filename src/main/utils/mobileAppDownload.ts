@@ -1,6 +1,8 @@
 import { net } from 'electron'
 import * as z from 'zod'
 
+import { ENABLE_CHERRY_OFFICIAL_SERVICES } from '@shared/utils/constants'
+
 const releaseSchema = z.object({
   draft: z.literal(false).optional(),
   prerelease: z.literal(false),
@@ -8,6 +10,7 @@ const releaseSchema = z.object({
 })
 
 export async function getAndroidDownloadUrl(country: string): Promise<string> {
+  if (!ENABLE_CHERRY_OFFICIAL_SERVICES) throw new Error('Cherry Studio mobile downloads are disabled')
   const inChina = country.toUpperCase() === 'CN'
   const host = inChina ? 'gitcode.com' : 'github.com'
   const endpoint = inChina

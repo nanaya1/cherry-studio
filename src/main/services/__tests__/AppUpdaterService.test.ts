@@ -2,6 +2,15 @@ import type { UpdateInfo } from 'builder-util-runtime'
 import { CancellationError, HttpError } from 'builder-util-runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const officialServices = vi.hoisted(() => ({ enabled: true }))
+
+vi.mock('@shared/utils/constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/utils/constants')>()),
+  get ENABLE_CHERRY_OFFICIAL_SERVICES() {
+    return officialServices.enabled
+  }
+}))
+
 const {
   appEditionState,
   loggerErrorMock,
@@ -142,6 +151,7 @@ describe('AppUpdaterService', () => {
   let appUpdater: AppUpdaterService
 
   beforeEach(() => {
+    officialServices.enabled = true
     vi.clearAllMocks()
     MockMainPreferenceServiceUtils.resetMocks()
     MockMainPreferenceServiceUtils.setPreferenceValue('app.dist.test_plan.enabled', false)
@@ -159,6 +169,16 @@ describe('AppUpdaterService', () => {
     autoUpdater.allowDowngrade = false
     autoUpdater.disableDifferentialDownload = false
     appUpdater = new AppUpdaterService()
+  })
+
+  it('does not query or download upstream updates when Cherry services are disabled', async () => {
+    officialServices.enabled = false
+
+    await expect(appUpdater.queryUpdateAvailability()).resolves.toEqual({ status: 'unsupported' })
+    await expect(appUpdater.checkForUpdates()).resolves.toEqual({ currentVersion: '1.0.0', updateInfo: null })
+    expect(releaseNotesCheckMock).not.toHaveBeenCalled()
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    expect(autoUpdater.downloadUpdate).not.toHaveBeenCalled()
   })
 
   describe('upgrade release notes', () => {

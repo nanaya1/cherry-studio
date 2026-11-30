@@ -9,9 +9,11 @@ module.exports = async function createChinaEditionConfig({ packageMetadata }) {
     extraMetadata: {
       cherryEdition: CHINA_EDITION
     },
+    // MEA:cherry-service-access Keep generating release manifests with a non-routable update origin.
     publish: {
       provider: 'generic',
-      url: 'https://releases.cherry-ai.com',
+      // url: 'https://releases.cherry-ai.com',
+      url: 'https://updates.meacowork.invalid',
       useMultipleRangeRequest: false,
       channel: getReleaseChannel(version, CHINA_EDITION)
     }

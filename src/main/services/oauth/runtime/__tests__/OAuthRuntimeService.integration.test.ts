@@ -4,6 +4,11 @@ import { setupTestDatabase } from '@test-helpers/db'
 import { net, shell } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
+vi.mock('@shared/utils/constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/utils/constants')>()),
+  ENABLE_CHERRY_OFFICIAL_SERVICES: true
+}))
+
 import '@data/services/ProviderRegistryService'
 import { userProviderTable } from '@data/db/schemas/userProvider'
 import { BaseService } from '@main/core/lifecycle'

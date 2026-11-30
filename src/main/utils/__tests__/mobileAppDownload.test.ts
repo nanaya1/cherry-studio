@@ -3,6 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getAndroidDownloadUrl } from '../mobileAppDownload'
 
+const officialServices = vi.hoisted(() => ({ enabled: true }))
+
+vi.mock('@shared/utils/constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/utils/constants')>()),
+  get ENABLE_CHERRY_OFFICIAL_SERVICES() {
+    return officialServices.enabled
+  }
+}))
+
 const downloadUrl = (host: string, version: string) =>
   `https://${host}/CherryHQ/cherry-studio-app/releases/download/v${version}/cherry-studio-${version}-android.apk`
 
@@ -16,7 +25,14 @@ const release = (host: string, version = '0.1.2') => ({
 
 describe('getAndroidDownloadUrl', () => {
   beforeEach(() => {
+    officialServices.enabled = true
     vi.mocked(net.fetch).mockReset()
+  })
+
+  it('rejects the APK lookup before contacting the release service when disabled', async () => {
+    officialServices.enabled = false
+    await expect(getAndroidDownloadUrl('CN')).rejects.toThrow('mobile downloads are disabled')
+    expect(net.fetch).not.toHaveBeenCalled()
   })
 
   it.each([

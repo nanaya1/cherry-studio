@@ -34,6 +34,7 @@ import {
 } from '@shared/data/types/model'
 import type { Provider } from '@shared/data/types/provider'
 import { formatApiHost, formatOllamaApiHost, withoutTrailingApiVersion, withoutTrailingSlash } from '@shared/utils/api'
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { deriveModelGroupName } from '@shared/utils/model'
 import {
   isAIGatewayProvider,
@@ -1257,6 +1258,9 @@ export async function listModels(
   options?: { throwOnError?: boolean }
 ): Promise<ListedModels> {
   try {
+    if (isBlockedCherryServiceUrl(formatApiHost(getBaseUrl(provider)))) {
+      throw new Error('Cherry model services are disabled')
+    }
     const fetcher = fetchers.find((f) => f.match(provider))!
     return await fetcher.fetch(provider, abortSignal, options)
   } catch (error) {

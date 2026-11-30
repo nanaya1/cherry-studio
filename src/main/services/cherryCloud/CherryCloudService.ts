@@ -905,6 +905,7 @@ export class CherryCloudService extends BaseService {
     input: { scopeId: string; entrySource?: string; flowId?: string },
     senderId: WindowId | null
   ): Promise<{ outcome: 'opened' | 'superseded' }> {
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES) return { outcome: 'superseded' }
     await this.pruneExpiredState()
     const sender = senderId ? application.get('WindowManager').getWindow(senderId) : undefined
     if (!sender || sender.isDestroyed() || !this.isCurrentScope(input.scopeId) || !this.cloudState.session)
@@ -982,6 +983,7 @@ export class CherryCloudService extends BaseService {
 
   /** The plan catalog needs no session, so the model picker can offer paid models before sign-in. */
   public async getPublicPlans(): Promise<CherryCloudPublicPlanCatalog> {
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES) throw new CherryCloudLoginUnavailableError()
     const response = await net.fetch(`${resolveCherryCloudApiOrigin()}/api/v1/public/plans`, {
       redirect: 'error',
       signal: AbortSignal.timeout(CLOUD_CONTROL_REQUEST_TIMEOUT_MS)
@@ -1504,6 +1506,7 @@ export class CherryCloudService extends BaseService {
     options: { bearer: boolean; idempotencyKey?: string }
   ): Promise<Response> {
     init?.signal?.throwIfAborted()
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES) throw new CherryCloudLoginUnavailableError()
     const device = this.cloudState.device
     if (!device) throw new Error('Cherry Cloud device credentials are unavailable')
     const machineCode = this.machineCode ?? (await getMachineCode())
@@ -1603,6 +1606,7 @@ export class CherryCloudService extends BaseService {
   }
 
   private async postJson<T>(path: string, body: unknown, schema: ZodType<T>, signal?: AbortSignal): Promise<T> {
+    if (!ENABLE_CHERRY_OFFICIAL_SERVICES) throw new CherryCloudLoginUnavailableError()
     const clientSecret = import.meta.env.MAIN_VITE_CHERRY_CLOUD_CLIENT_SECRET
     if (!clientSecret) {
       logger.warn('Cherry Cloud client secret is not configured')

@@ -44,6 +44,17 @@ describe('MediaProtocolService', () => {
     await service._doDestroy()
   })
 
+  it.each([
+    ['https://api.cherry-ai.com/announcements', true],
+    ['https://api.xuelanglm.com/', false]
+  ])('applies the vendor policy to default-session HTTP requests for %s', (url, cancel) => {
+    const [filter, beforeRequest] = beforeRequestMock.mock.calls[0]
+    const callback = vi.fn()
+    expect(filter.urls).toContain('https://*/*')
+    beforeRequest({ url }, callback)
+    expect(callback).toHaveBeenCalledExactlyOnceWith({ cancel })
+  })
+
   it('serves a stored buffer at its own url and 404s after removal', async () => {
     const id = service.store(MediaKind.Image, Buffer.from([1, 2, 3]), 'image/png')
     const url = service.getUrl(MediaKind.Image, id)

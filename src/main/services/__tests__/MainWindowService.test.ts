@@ -382,10 +382,9 @@ describe('MainWindowService', () => {
           buttons: [button],
           defaultId: 0,
           cancelId: 0,
-          detail: expect.stringContaining(channel)
+          detail: expect.stringMatching(new RegExp(`(?=.*ARM64)(?=.*${channel})`))
         })
       )
-      expect(vi.mocked(dialog.showMessageBox).mock.calls[0]?.[1]?.detail).toContain('ARM64')
       expect(shell.openExternal).not.toHaveBeenCalled()
     })
 

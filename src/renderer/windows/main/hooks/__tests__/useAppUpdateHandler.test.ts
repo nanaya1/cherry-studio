@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AppEventSchemas } from '@shared/ipc/schemas/app'
 
-const GITHUB_RELEASES_URL = 'https://github.com/CherryHQ/cherry-studio/releases'
-
 const currentPayload: AppEventSchemas['app.updater.not_available'] = { isCurrent: true }
 
 const withheldPayload: AppEventSchemas['app.updater.not_available'] = { isCurrent: false }
@@ -149,7 +147,7 @@ describe('useAppUpdateHandler', () => {
     })
   })
 
-  it('never reports a withheld feed as up to date and offers the manual download', async () => {
+  it('explains a withheld update without offering or opening an upstream download', async () => {
     mocks.popupConfirm.mockResolvedValue(true)
     mocks.appUpdateState.manualCheck = true
     renderHook(() => useAppUpdateHandler())
@@ -158,28 +156,13 @@ describe('useAppUpdateHandler', () => {
 
     expect(mocks.toastSuccess).not.toHaveBeenCalled()
     await waitFor(() =>
-      expect(mocks.popupConfirm).toHaveBeenCalledExactlyOnceWith({
+      expect(mocks.popupInfo).toHaveBeenCalledExactlyOnceWith({
         title: 'settings.about.updateError',
         content: 'settings.about.updateNotPublished',
-        okText: 'settings.about.releases.button',
-        cancelText: 'common.cancel',
         icon: null
       })
     )
-    await waitFor(() =>
-      expect(mocks.ipcRequest).toHaveBeenCalledExactlyOnceWith('system.shell.open_website', GITHUB_RELEASES_URL)
-    )
-  })
-
-  it('stays on the withheld explanation when the user dismisses the download offer', async () => {
-    mocks.popupConfirm.mockResolvedValue(false)
-    mocks.appUpdateState.manualCheck = true
-    renderHook(() => useAppUpdateHandler())
-
-    emit('app.updater.not_available', withheldPayload)
-
-    await waitFor(() => expect(mocks.popupConfirm).toHaveBeenCalledOnce())
-    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(mocks.popupConfirm).not.toHaveBeenCalled()
     expect(mocks.ipcRequest).not.toHaveBeenCalled()
   })
 
@@ -190,6 +173,7 @@ describe('useAppUpdateHandler', () => {
 
     expect(mocks.toastSuccess).not.toHaveBeenCalled()
     expect(mocks.popupConfirm).not.toHaveBeenCalled()
+    expect(mocks.popupInfo).not.toHaveBeenCalled()
     expect(mocks.updateAppUpdateState).toHaveBeenCalledWith({ checking: false, manualCheck: false, lastErrorKey: null })
   })
 

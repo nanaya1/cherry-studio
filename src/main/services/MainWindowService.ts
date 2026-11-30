@@ -28,6 +28,7 @@ import { getWindowsBackgroundMaterial, replaceDevtoolsFont } from '@main/utils/w
 import { IpcChannel } from '@shared/IpcChannel'
 import type { MainWindowInitData } from '@shared/types/mainWindow'
 import { normalizeBrowserEntryUrl, normalizeBrowserUrl } from '@shared/utils/browserUrl'
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { XUELANG_API_HOST } from '@shared/utils/constants'
 import { resolveSafeExternalUrl } from '@shared/utils/externalUrlSafety'
 import { HTML_ARTIFACT_PREVIEW_DATA_URL_PREFIX, HTML_ARTIFACT_PREVIEW_PARTITION } from '@shared/utils/htmlArtifact'
@@ -421,6 +422,10 @@ export class MainWindowService extends BaseService {
     restrictedSession.setPermissionRequestHandler((_, __, callback) => callback(false))
     if (!allowDownloads) restrictedSession.on('will-download', handleWillDownload)
     restrictedSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+      if (isBlockedCherryServiceUrl(details.url)) {
+        callback({ cancel: true })
+        return
+      }
       try {
         const result = isAllowed(details)
         if (typeof result === 'boolean') {
@@ -602,6 +607,7 @@ export class MainWindowService extends BaseService {
       return
     }
     const { url: destination, protocol, requiresConfirmation } = resolved
+    if (isBlockedCherryServiceUrl(destination)) return
     if (
       !external &&
       ['http:', 'https:'].includes(protocol) &&
@@ -630,6 +636,7 @@ export class MainWindowService extends BaseService {
 
   openBrowserTab(url: string): void {
     const normalized = normalizeBrowserEntryUrl(url)
+    if (isBlockedCherryServiceUrl(normalized)) return
     openTabInMainWindow({
       id: randomUUID(),
       type: 'route',

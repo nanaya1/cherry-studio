@@ -1,6 +1,7 @@
 import type { FetchFunction } from '@ai-sdk/provider-utils'
 import { net, session } from 'electron'
 
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { classifyErrorCategory } from '@shared/utils/errorCategory'
 
 /** A transport failure identified at Electron's provider network boundary. */
@@ -166,6 +167,9 @@ export const customFetch: FetchFunction = (input: RequestInfo | URL, init?: Requ
     HTTP_TRACE_FINAL_BODY_SLOT
   ]
   const sendRequest = async (requestTarget: string | Request, requestInit?: RequestInit) => {
+    if (isBlockedCherryServiceUrl(typeof requestTarget === 'string' ? requestTarget : requestTarget.url)) {
+      throw new Error('Cherry model services are disabled')
+    }
     if (finalBodySlot) finalBodySlot.body = requestInit?.body ?? null
     try {
       return await net.fetch(requestTarget, requestInit)

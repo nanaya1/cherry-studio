@@ -8,6 +8,7 @@ import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/c
 import { getAppLanguage, t } from '@main/i18n'
 import type { WindowId } from '@shared/ipc/types'
 import type { WebviewAnnotation, WebviewAnnotationTarget } from '@shared/types/webviewAnnotation'
+import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { getWebviewPartition, WebviewSecurityProfile } from '@shared/utils/webviewSecurity'
 
 import { isSafeExternalUrl } from '../../utils/externalUrlSafety'
@@ -172,6 +173,10 @@ export class WebviewService extends BaseService {
 
     wvSession.setUserAgent(newUA)
     wvSession.webRequest.onBeforeSendHeaders((details, cb) => {
+      if (isBlockedCherryServiceUrl(details.url)) {
+        cb({ cancel: true })
+        return
+      }
       const language = getAppLanguage()
       // Only sign-in needs the native identity; application APIs must match the page UA.
       const isGoogleSignIn = new URL(details.url).hostname === 'accounts.google.com'
