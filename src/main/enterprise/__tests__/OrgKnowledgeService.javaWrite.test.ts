@@ -74,6 +74,8 @@ function makeJavaKnowledge() {
     declineInvitation: vi.fn(),
     getFile: vi.fn(),
     removeFile: vi.fn(),
+    reparseFile: vi.fn(),
+    fileProgress: vi.fn(),
     listChunks: vi.fn()
   }
 }
@@ -178,6 +180,63 @@ describe('Java 删除文件安全边界', () => {
     })
     await expect(remove()).rejects.toMatchObject({ code: E.ORGKB_UNAUTHORIZED })
     expect(java.removeFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('文件批次与进度的IPC服务边界', () => {
+  it('同库批次串行，完成后归还orgkb文件ID；处理中拒绝并发写入', async () => {
+    const java = makeJavaKnowledge()
+    const { service } = makeService(java)
+    vi.mocked(orgStateStore.getCloudRecovery).mockReturnValue(undefined)
+    java.getSpace.mockResolvedValue({ id: KID, editable: true })
+    java.getFile.mockResolvedValue({
+      knowledgeId: KID,
+      fileId: IID,
+      directory: false,
+      hasOriginalFile: true,
+      parseStatus: 'ready'
+    })
+    let finish!: () => void
+    java.reparseFile.mockImplementation(async (_id, _fileId, beforeSend) => {
+      beforeSend()
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    })
+    const input = { baseId: encodeOrgId(KID), fileIds: [encodeOrgId(IID)], operation: 'reparse' as const }
+    const first = service.mutateFiles(input)
+    await vi.waitFor(() => expect(java.reparseFile).toHaveBeenCalled())
+    await expect(service.mutateFiles(input)).rejects.toMatchObject({ code: E.ORGKB_FORBIDDEN })
+    finish()
+    await expect(first).resolves.toMatchObject({
+      permissionLost: false,
+      files: [{ fileId: encodeOrgId(IID), status: 'submitted' }]
+    })
+  })
+
+  it('进度响应返回前身份变化，禁止返回旧账号文件状态', async () => {
+    const java = makeJavaKnowledge()
+    const { service, auth } = makeService(java)
+    java.getSpace.mockResolvedValue({ id: KID, editable: true })
+    java.fileProgress.mockImplementation(async () => {
+      auth.assertLease.mockImplementation(() => {
+        throw new Error('切号')
+      })
+      return [
+        {
+          fileId: IID,
+          taskId: 'task',
+          status: 'succeeded',
+          stage: 'ready',
+          progress: 100,
+          errorMessage: null,
+          updateTime: null
+        }
+      ]
+    })
+    await expect(service.fileProgress({ baseId: encodeOrgId(KID), fileIds: [encodeOrgId(IID)] })).rejects.toMatchObject(
+      { code: E.ORGKB_UNAUTHORIZED }
+    )
   })
 })
 

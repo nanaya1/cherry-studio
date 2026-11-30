@@ -6,6 +6,9 @@ sources:
   - src/shared/data/types/knowledgeInspection.ts
   - src/renderer/pages/knowledge/components/KnowledgeInspectionDetail.tsx
   - src/main/enterprise/KnowledgeContentCommands.ts
+  - src/main/enterprise/KnowledgeFileCommands.ts
+  - src/renderer/pages/knowledge/hooks/useKnowledgeFileOperations.ts
+  - src/renderer/pages/knowledge/components/KnowledgeFileOperations.tsx
   - src/main/enterprise/KnowledgeWebManagement.ts
   - src/main/enterprise/OrgKnowledgeService.ts
   - src/shared/ipc/schemas/enterpriseKnowledge.ts
@@ -44,7 +47,21 @@ Web先清理地址栏，再匿名POST `/api/v1/auth/client-web/login`兑换独�
 
 同一身份、企业、知识库只允许一个原件上传批次。取消文件选择不显示上传成功；上传响应只确认已受理，解析完成状态以目录为准。中途错误或未确认结果立即停止，可能已经写入的内容保留，刷新核查后再人工选择，禁止自动重传。切换账号、企业或撤权后，旧界面状态和迟到回调不得恢复权限。
 
-## 验证
+## 客户端文件删除与重新解析
+
+知识管理员可维护库内全部文件，不限上传人。单项与所选项统一通过 `enterprise.knowledge.mutate_files` 提交，操作为 `delete` 或 `reparse`；每批最多100个不同文件，超出时客户端分批提交。主进程固定同一身份租约，逐项重新读取知识库详情核验 `editable`，核查文件归库及恢复状态后才写入。角色标签、分类、企业管理身份和渲染进程传入参数不能替代服务端维护权限；原个人分享预计算上传继续使用原链路。
+
+重新解析固定调用 POST `/api/v1/client/knowledge/file/reparse`，仅对保存原件且 `ready` / `failed` 的文件开放；目录、无原件、处理中和未知状态分别跳过，不递归目录、不触发整库重解析、不调用本地重新索引。页面操作前确认，文件菜单展示不满足条件的原因。删除确认说明云端内容及子项对所有用户失效、本机资料保留。
+
+逐项结果区分已提交解析、已删除、跳过、明确失败、结果未确认和未发送。已提交仅代表受理，不能显示解析完成。明确10007/10008撤权与未确认写入立即停止后续项，保留先前成功结果；网络、超时及格式错误不自动重发。未确认结果锁住后续页面写入口，目录刷新失败不能解锁；成功刷新后由用户人工核查及重新选择，刷新不意味着旧写入回滚。
+
+当前详情通过 `enterprise.knowledge.file_progress` 按需查询 GET `/api/v1/client/knowledge/file/progress`，以重复的 `fileIds` 参数分组，每组最多100项。返回文件集合必须属于本次查询，重复或异常进度拒绝。页面最多一个进度请求批次，正常间隔2秒，全部终态或读取失败后停止；手动刷新可继续核查。筛选导致已提交项离开当前列表时仍保留进度，只有服务端就绪才显示完成。进度、确认框和操作结果仅存在当前详情会话，切换身份、企业、权限或知识库后销毁，迟到结果不回填，不新增客户端数据表。企业全部共享空间管理查看保持只读。
+
+定向回归：`KnowledgeFileCommands.test.ts` 覆盖绕过页面、撤权、跨库、超时及凭据获取时切号；`JavaKnowledgeFileOperations.test.ts` 和 `JavaClientResourceRoutes.test.ts` 覆盖协议归属与固定客户端路由；`useKnowledgeFileOperations.test.ts`、`OrgKnowledgeDetail.test.tsx` 覆盖未确认锁、筛选后进度、确认交互和旧会话丢弃。另运行 `OrgKnowledgeService.javaWrite.test.ts`、`useOrgKnowledgeResource.test.ts`、共享表格测试和 `OrgKnowledgeNavigation.test.tsx` 保证既有流程。
+
+任务状态区以紧凑单行展示文件名、当前状态及刷新操作，单文件不重复显示提交记录和最终进度；完成后隐藏100%并允许关闭，处理中或未确认状态禁止关闭。多文件默认折叠详情，异常默认展开，错误与核查提示保持可见。关闭只清理当前页面的已结束展示状态，不取消服务端任务或解除维护权限限制；回归见 `KnowledgeFileOperations.test.tsx`。
+
+## 其他既有验证
 
 运行 `KnowledgeContentCommands.test.ts`、`KnowledgeWebManagement.test.ts`、`OrgKnowledgeService.javaWrite.test.ts`、`OrgKnowledgeDetail.test.tsx`、`OrgKnowledgeNavigation.test.tsx` 和 `useOrgKnowledge.test.ts`，核对上传归属、撤权、未知结果不重发、Web入口角色及URL凭据边界。
 

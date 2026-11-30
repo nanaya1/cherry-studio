@@ -17,14 +17,17 @@ import type { KnowledgeItem, KnowledgeItemOf } from '@shared/data/types/knowledg
 // import { AbsoluteFilePathSchema } from '@shared/types/file'
 import type { KnowledgeItemType } from '@shared/data/types/knowledge'
 
+import { useKnowledgeFileOperations } from '../hooks/useKnowledgeFileOperations'
 import { useOrgKnowledgeResource } from '../hooks/useOrgKnowledgeResource'
 import { useKnowledgeAuthorizationVersion } from '../KnowledgePageProvider'
 // 添加菜单直接复用 DataSourcePanel 的公共入口。
 import DataSourcePanel from '../panels/dataSource/DataSourcePanel'
+import { fileStatusLabel } from '../utils/fileOperationLabels'
 import { previewText } from '../utils/sharing'
 import { KnowledgeItemSourceDialog } from './AddKnowledgeItemDialog'
 import DetailHeader from './DetailHeader'
 import { KnowledgeChunkCard, KnowledgeParsedContent } from './KnowledgeDocumentContent'
+import KnowledgeFileOperations from './KnowledgeFileOperations'
 import KnowledgeFilePagination from './KnowledgeFilePagination'
 import KnowledgeSharingPanel from './KnowledgeSharingPanel'
 import KnowledgeSourceUpload from './KnowledgeSourceUpload'
@@ -521,7 +524,42 @@ function OrgKnowledgeDetailSession({
   const currentPage = cursor ? Number(cursor) : 1
   const goToPage = (page: number) => setCursor(page === 1 ? null : String(page))
   const visibleItems = useMemo(() => directoryItems ?? data?.items ?? [], [data?.items, directoryItems])
-  const readOnlyItems = useMemo(() => visibleItems.map(toReadOnlyKnowledgeItem), [visibleItems])
+  const refreshFiles = useCallback(async () => {
+    setDirectoryItems(null)
+    return refresh()
+  }, [refresh])
+  const refreshAuthorization = useCallback(() => {
+    onShared?.()
+  }, [onShared])
+  const operations = useKnowledgeFileOperations({
+    baseId: base.id,
+    editable,
+    items: visibleItems,
+    onChanged: refreshFiles,
+    onAuthorizationLost: refreshAuthorization
+  })
+  // const readOnlyItems = useMemo(() => visibleItems.map(toReadOnlyKnowledgeItem), [visibleItems])
+  const readOnlyItems = useMemo(
+    () =>
+      visibleItems.map((item) => {
+        const progress = item.fileId ? operations.progress[item.fileId] : undefined
+        return toReadOnlyKnowledgeItem(
+          progress
+            ? {
+                ...item,
+                status:
+                  progress.status === 'succeeded'
+                    ? 'ready'
+                    : progress.status === 'running'
+                      ? 'parsing'
+                      : progress.status,
+                error: progress.errorMessage
+              }
+            : item
+        )
+      }),
+    [visibleItems, operations.progress]
+  )
   const enterDirectory = useCallback(
     async (item: OrgKnowledgeItem) => {
       const request = ++directoryRequest.current
@@ -705,7 +743,7 @@ function OrgKnowledgeDetailSession({
           {addError ? <p role="alert">{addError}</p> : null}
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-hidden px-3 pt-3 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 pt-3 pb-4">
         {/* 原说明与页签保留，详情直接展示文件列表。
         <div className="space-y-1 px-6 py-4">
           <p className="text-sm text-muted-foreground">{base.description}</p>
@@ -767,6 +805,7 @@ function OrgKnowledgeDetailSession({
                 {directoryError}
               </p>
             ) : null}
+            <KnowledgeFileOperations operations={operations} />
             <DataSourcePanel
               items={readOnlyItems}
               total={data?.total ?? base.documentCount ?? 0}
@@ -780,7 +819,7 @@ function OrgKnowledgeDetailSession({
               // allowAdd={owned && !adding}
               // MEA:public-knowledge-status-filter 公共库内容维护单独依赖服务端editable。
               // allowAdd={owned && !publicLibrary && !adding}
-              allowAdd={editable && owned && !publicLibrary && !adding}
+              allowAdd={editable && !operations.busy && !operations.blocked && owned && !publicLibrary && !adding}
               onAdd={(source = 'file', files) => {
                 // if (adding || !owned) return
                 if (adding || !owned || !editable) return
@@ -822,85 +861,121 @@ function OrgKnowledgeDetailSession({
               }
               onNavigateUp={navigateUp}
               // onDelete={() => {}}
+              //               onDelete={async (item) => {
+              //                 const remote = visibleItems.find((entry) => entry.id === item.id)
+              //                 // if (!owned || !remote?.fileId) throw new Error(t('common.error'))
+              //                 if (!editable || !remote?.fileId) throw new Error(t('common.error'))
+              //                 await ipcApi.request('enterprise.knowledge.delete_file', { baseId: base.id, fileId: remote.fileId })
+              //                 if (!activeSession.current) return
+              //                 // if (currentDirectory) {
+              //                 // MEA:public-knowledge-ready-pagination 公共目录不遍历全量，删除后只刷新当前页。
+              //                 if (currentDirectory && !publicLibrary) {
+              //                   const request = ++directoryRequest.current
+              //                   const items: OrgKnowledgeItem[] = []
+              //                   const seen = new Set<string | null>()
+              //                   let nextCursor: string | null = null
+              //                   do {
+              //                     if (seen.has(nextCursor)) throw new Error(t('common.error'))
+              //                     seen.add(nextCursor)
+              //                     const page = await ipcApi.request('enterprise.knowledge.items', {
+              //                       baseId: base.id,
+              //                       cursor: nextCursor,
+              //                       parentId: currentParentId
+              //                     })
+              //                     if (request !== directoryRequest.current || !activeSession.current) return
+              //                     items.push(...page.items)
+              //                     nextCursor = page.nextCursor
+              //                   } while (nextCursor)
+              //                   setDirectoryItems(items)
+              //                 }
+              //                 await refresh()
+              //                 onShared?.()
+              //               }}
+              //               // allowDelete={(item) => owned && Boolean(visibleItems.find((entry) => entry.id === item.id)?.fileId)}
+              //               allowDelete={(item) => editable && Boolean(visibleItems.find((entry) => entry.id === item.id)?.fileId)}
+              //               deleteDescription={t('knowledge.org.delete_file_notice')}
+              //               onDeleteItems={async (itemIds) => {
+              //                 if (!editable) throw new Error(t('common.error'))
+              //                 const selectedFiles = itemIds.map((itemId) => {
+              //                   const remote = visibleItems.find((entry) => entry.id === itemId)
+              //                   if (!remote?.fileId) throw new Error(t('common.error'))
+              //                   return remote.fileId
+              //                 })
+              //                 let firstError: unknown
+              //                 for (const fileId of selectedFiles) {
+              //                   try {
+              //                     await ipcApi.request('enterprise.knowledge.delete_file', { baseId: base.id, fileId })
+              //                   } catch (cause) {
+              //                     firstError ??= cause
+              //                   }
+              //                 }
+              //                 if (!activeSession.current) {
+              //                   if (firstError) throw firstError
+              //                   return
+              //                 }
+              //                 // if (currentDirectory) {
+              //                 // MEA:public-knowledge-ready-pagination 公共目录不遍历全量，删除后只刷新当前页。
+              //                 if (currentDirectory && !publicLibrary) {
+              //                   const request = ++directoryRequest.current
+              //                   const items: OrgKnowledgeItem[] = []
+              //                   const seen = new Set<string | null>()
+              //                   let nextCursor: string | null = null
+              //                   do {
+              //                     if (seen.has(nextCursor)) throw new Error(t('common.error'))
+              //                     seen.add(nextCursor)
+              //                     const page = await ipcApi.request('enterprise.knowledge.items', {
+              //                       baseId: base.id,
+              //                       cursor: nextCursor,
+              //                       parentId: currentParentId
+              //                     })
+              //                     if (request !== directoryRequest.current || !activeSession.current) return
+              //                     items.push(...page.items)
+              //                     nextCursor = page.nextCursor
+              //                   } while (nextCursor)
+              //                   setDirectoryItems(items)
+              //                 }
+              //                 await refresh()
+              //                 onShared?.()
+              //                 if (firstError) throw firstError
+              //               }}
+              //
+              // MEA:enterprise-knowledge-page 单个与批量共用主进程逐项结果及中止规则。
               onDelete={async (item) => {
                 const remote = visibleItems.find((entry) => entry.id === item.id)
-                // if (!owned || !remote?.fileId) throw new Error(t('common.error'))
-                if (!editable || !remote?.fileId) throw new Error(t('common.error'))
-                await ipcApi.request('enterprise.knowledge.delete_file', { baseId: base.id, fileId: remote.fileId })
-                if (!activeSession.current) return
-                // if (currentDirectory) {
-                // MEA:public-knowledge-ready-pagination 公共目录不遍历全量，删除后只刷新当前页。
-                if (currentDirectory && !publicLibrary) {
-                  const request = ++directoryRequest.current
-                  const items: OrgKnowledgeItem[] = []
-                  const seen = new Set<string | null>()
-                  let nextCursor: string | null = null
-                  do {
-                    if (seen.has(nextCursor)) throw new Error(t('common.error'))
-                    seen.add(nextCursor)
-                    const page = await ipcApi.request('enterprise.knowledge.items', {
-                      baseId: base.id,
-                      cursor: nextCursor,
-                      parentId: currentParentId
-                    })
-                    if (request !== directoryRequest.current || !activeSession.current) return
-                    items.push(...page.items)
-                    nextCursor = page.nextCursor
-                  } while (nextCursor)
-                  setDirectoryItems(items)
-                }
-                await refresh()
-                onShared?.()
+                if (remote) await operations.deleteFiles([remote])
               }}
-              // allowDelete={(item) => owned && Boolean(visibleItems.find((entry) => entry.id === item.id)?.fileId)}
-              allowDelete={(item) => editable && Boolean(visibleItems.find((entry) => entry.id === item.id)?.fileId)}
-              deleteDescription={t('knowledge.org.delete_file_notice')}
+              allowDelete={(item) =>
+                editable &&
+                !operations.busy &&
+                !operations.blocked &&
+                Boolean(visibleItems.find((entry) => entry.id === item.id)?.fileId)
+              }
+              deleteDescription={t('knowledge.org.files.delete_notice')}
               onDeleteItems={async (itemIds) => {
-                if (!editable) throw new Error(t('common.error'))
-                const selectedFiles = itemIds.map((itemId) => {
-                  const remote = visibleItems.find((entry) => entry.id === itemId)
-                  if (!remote?.fileId) throw new Error(t('common.error'))
-                  return remote.fileId
-                })
-                let firstError: unknown
-                for (const fileId of selectedFiles) {
-                  try {
-                    await ipcApi.request('enterprise.knowledge.delete_file', { baseId: base.id, fileId })
-                  } catch (cause) {
-                    firstError ??= cause
-                  }
-                }
-                if (!activeSession.current) {
-                  if (firstError) throw firstError
-                  return
-                }
-                // if (currentDirectory) {
-                // MEA:public-knowledge-ready-pagination 公共目录不遍历全量，删除后只刷新当前页。
-                if (currentDirectory && !publicLibrary) {
-                  const request = ++directoryRequest.current
-                  const items: OrgKnowledgeItem[] = []
-                  const seen = new Set<string | null>()
-                  let nextCursor: string | null = null
-                  do {
-                    if (seen.has(nextCursor)) throw new Error(t('common.error'))
-                    seen.add(nextCursor)
-                    const page = await ipcApi.request('enterprise.knowledge.items', {
-                      baseId: base.id,
-                      cursor: nextCursor,
-                      parentId: currentParentId
-                    })
-                    if (request !== directoryRequest.current || !activeSession.current) return
-                    items.push(...page.items)
-                    nextCursor = page.nextCursor
-                  } while (nextCursor)
-                  setDirectoryItems(items)
-                }
-                await refresh()
-                onShared?.()
-                if (firstError) throw firstError
+                await operations.deleteFiles(visibleItems.filter((entry) => itemIds.includes(entry.id)))
               }}
-              onReindex={() => {}}
-              onReindexItems={() => {}}
+              // onReindex={() => {}}
+              // onReindexItems={() => {}}
+              onReindex={(item) => {
+                operations.requestReparse(visibleItems.filter((entry) => entry.id === item.id))
+              }}
+              onReindexItems={(ids) => {
+                operations.requestReparse(visibleItems.filter((entry) => ids.includes(entry.id)))
+              }}
+              reindexAction={(item) => {
+                const remote = visibleItems.find((entry) => entry.id === item.id)
+                return remote ? operations.reparseAction(remote) : null
+              }}
+              bulkReindexLabel={t('knowledge.org.files.bulk_reparse')}
+              statusLabel={(item) => {
+                const remote = visibleItems.find((entry) => entry.id === item.id)
+                if (!remote || remote.type === 'directory') return undefined
+                const progress = remote.fileId ? operations.progress[remote.fileId] : undefined
+                const status = progress?.status ?? remote.status
+                const normalized =
+                  status === 'succeeded' || status === 'completed' ? 'ready' : status === 'running' ? 'parsing' : status
+                return fileStatusLabel(normalized, t)
+              }}
               readOnly
               virtualize={false}
               paginationActions={
@@ -925,7 +1000,7 @@ function OrgKnowledgeDetailSession({
               }
               toolbarActions={
                 <>
-                  {editable && (!owned || publicLibrary) ? (
+                  {editable && !operations.busy && !operations.blocked && (!owned || publicLibrary) ? (
                     <KnowledgeSourceUpload
                       key={`${base.id}-${currentParentId}`}
                       baseId={base.id}

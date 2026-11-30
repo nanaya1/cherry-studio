@@ -8,6 +8,17 @@ import { LegacyPreviewMetadataSchema, type LegacyPreviewMetadata } from '@shared
 
 import { javaResponseErrorMessage } from './JavaResponseError'
 
+const knowledgeFileProgressSchema = z.object({
+  fileId: z.string().regex(/^[0-9a-f]{32}$/),
+  taskId: z.string().nullable(),
+  status: z.string(),
+  stage: z.string().nullable(),
+  progress: z.number().int().min(0).max(100).nullable(),
+  errorMessage: z.string().nullable(),
+  updateTime: z.string().nullable()
+})
+export type JavaKnowledgeFileProgress = z.infer<typeof knowledgeFileProgressSchema>
+
 const logger = loggerService.withContext('JavaKnowledgeClient')
 type RequestDiagnostics = { status?: number; code?: number; requestId?: string }
 
@@ -709,6 +720,45 @@ export class JavaKnowledgeClient {
     assertAttribution(file.knowledgeId, id, '文件')
     assertAttribution(file.fileId, fileId, '文件')
     return file
+  }
+
+  /** 提交单文件重解析，发送前核验租约并校验返回归属。 */
+  async reparseFile(id: string, fileId: string, beforeSend: () => void): Promise<JavaKnowledgeFile> {
+    if (!KNOWLEDGE_UUID.test(id) || !HEX32.test(fileId)) throw new Error('知识库或文件ID格式无效')
+    const file = knowledgeFileVOSchema.parse(
+      object(
+        await this.json(
+          '/api/v1/client/knowledge/file/reparse',
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, fileId }) },
+          beforeSend
+        )
+      )
+    ) as JavaKnowledgeFile
+    assertAttribution(file.knowledgeId, id, '文件')
+    assertAttribution(file.fileId, fileId, '文件')
+    return file
+  }
+
+  /** 只查询同库且已核查归属的文件；拒绝重复或未请求的进度。 */
+  async fileProgress(id: string, fileIds: string[], beforeSend: () => void): Promise<JavaKnowledgeFileProgress[]> {
+    if (
+      !KNOWLEDGE_UUID.test(id) ||
+      !fileIds.length ||
+      fileIds.length > 100 ||
+      fileIds.some((value) => !HEX32.test(value))
+    )
+      throw new Error('知识库或文件ID格式无效')
+    const params = new URLSearchParams({ id })
+    fileIds.forEach((fileId) => params.append('fileIds', fileId))
+    const files = z
+      .array(knowledgeFileProgressSchema)
+      .parse(await this.json(`/api/v1/client/knowledge/file/progress?${params}`, undefined, beforeSend))
+    if (
+      new Set(files.map((file) => file.fileId)).size !== files.length ||
+      files.some((file) => !fileIds.includes(file.fileId))
+    )
+      throw new Error('知识库进度归属校验失败')
+    return files
   }
 
   /** 已就绪文件分块分页，校验知识库与文件双重归属。 */

@@ -14,6 +14,9 @@ import {
   OrgKnowledgeChunkPageSchema,
   OrgKnowledgeInvitationListSchema,
   OrgKnowledgeItemPageSchema,
+  OrgKnowledgeFileProgressSchema,
+  OrgKnowledgeFileOperationSchema,
+  OrgKnowledgeFileBatchResultSchema,
   OrgKnowledgeMemberListSchema,
   OrgKnowledgeMemberSchema,
   OrgKnowledgeCollaboratorListSchema,
@@ -173,6 +176,22 @@ export const enterpriseKnowledgeRequestSchemas = {
   'enterprise.knowledge.delete_file': defineRoute({
     input: z.strictObject({ baseId: orgId, fileId: orgId }),
     output: z.strictObject({ ok: z.literal(true) })
+  }),
+  'enterprise.knowledge.mutate_files': defineRoute({
+    input: z.strictObject({
+      baseId: orgId,
+      fileIds: z
+        .array(orgId)
+        .min(1)
+        .max(100)
+        .refine((ids) => new Set(ids).size === ids.length),
+      operation: OrgKnowledgeFileOperationSchema
+    }),
+    output: OrgKnowledgeFileBatchResultSchema
+  }),
+  'enterprise.knowledge.file_progress': defineRoute({
+    input: z.strictObject({ baseId: orgId, fileIds: z.array(orgId).min(1).max(100) }),
+    output: z.array(OrgKnowledgeFileProgressSchema)
   }),
   'enterprise.knowledge.chunks': defineRoute({
     input: z.strictObject({ baseId: orgId, itemId: orgId, cursor }),

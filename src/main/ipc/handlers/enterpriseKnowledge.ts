@@ -97,6 +97,8 @@ export const enterpriseKnowledgeHandlers: IpcHandlersFor<typeof enterpriseKnowle
       )
     ),
   'enterprise.knowledge.delete_file': (params) => guard(() => plugin().knowledge.deleteFile(params)),
+  'enterprise.knowledge.mutate_files': (params) => guard(() => plugin().knowledge.mutateFiles(params)),
+  'enterprise.knowledge.file_progress': (params) => guard(() => plugin().knowledge.fileProgress(params)),
   'enterprise.knowledge.chunks': ({ baseId, itemId, cursor }) =>
     guard(() => plugin().knowledge.listChunks(baseId, itemId, cursor ?? null)),
   'enterprise.knowledge.search': ({ baseIds, query, topK, rerank }) =>

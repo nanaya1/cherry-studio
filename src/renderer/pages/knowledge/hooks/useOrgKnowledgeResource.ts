@@ -19,7 +19,8 @@ export function useOrgKnowledgeResource<T>(load: () => Promise<T>, authorization
     }
   }, [resource])
   const refresh = useCallback(async () => {
-    if (activeLoader.current !== resource) return
+    // if (activeLoader.current !== resource) return
+    if (activeLoader.current !== resource) return false
     const request = ++generation.current
     setDataLoader(resource)
     setLoading(true)
@@ -28,8 +29,10 @@ export function useOrgKnowledgeResource<T>(load: () => Promise<T>, authorization
     try {
       const result = await resource.load()
       if (request === generation.current) setData(result)
+      return request === generation.current
     } catch (cause) {
       if (request === generation.current) setError(cause instanceof Error ? cause.message : String(cause))
+      return false
     } finally {
       if (request === generation.current) setLoading(false)
     }

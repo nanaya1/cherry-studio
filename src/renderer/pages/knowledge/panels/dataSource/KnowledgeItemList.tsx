@@ -9,7 +9,7 @@ import { DynamicVirtualList } from '@renderer/components/VirtualList'
 import { KNOWLEDGE_ITEMS_PAGE_SIZE } from '@renderer/hooks/useKnowledgeItems'
 import type { KnowledgeItem } from '@shared/data/types/knowledge'
 
-import KnowledgeItemRow from './KnowledgeItemRow'
+import KnowledgeItemRow, { type KnowledgeItemRowProps } from './KnowledgeItemRow'
 import { KNOWLEDGE_ITEM_ROW_GRID, knowledgeDataSourceCheckboxClassName } from './styles'
 
 export interface KnowledgeItemListProps {
@@ -32,6 +32,8 @@ export interface KnowledgeItemListProps {
   canPreviewSource?: (item: KnowledgeItem) => boolean
   readOnly?: boolean
   allowDelete?: (item: KnowledgeItem) => boolean
+  reindexAction?: (item: KnowledgeItem) => KnowledgeItemRowProps['reindexAction']
+  statusLabel?: (item: KnowledgeItem) => string | undefined
   virtualize?: boolean
 }
 
@@ -56,6 +58,8 @@ const KnowledgeItemList = ({
   canPreviewSource,
   readOnly = false,
   allowDelete,
+  reindexAction,
+  statusLabel,
   virtualize = true
 }: KnowledgeItemListProps) => {
   const { t } = useTranslation()
@@ -106,10 +110,14 @@ const KnowledgeItemList = ({
         canPreviewSource={canPreviewSource?.(item)}
         readOnly={readOnly}
         allowDelete={allowDelete?.(item)}
+        reindexAction={reindexAction?.(item)}
+        statusLabel={statusLabel?.(item)}
       />
     ),
     [
       allowDelete,
+      reindexAction,
+      statusLabel,
       canActivate,
       canPreviewSource,
       onActivate,

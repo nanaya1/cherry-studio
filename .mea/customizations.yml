@@ -231,6 +231,7 @@ customizations:
     tests:
       - src/main/data/db/__tests__/applyMigrations.test.ts
   - id: enterprise-knowledge-page
+    # 知识管理员逐项删除/重解析使用实时editable和身份租约，未知停止不重发；进度仅当前详情按需跟踪。
     # title: 企业知识库访问、原文预览、本地分享、列表菜单取消分享与手动同步
     # title: 企业知识库访问、原文预览、本地分享保留多层目录、列表菜单取消分享与手动同步
     title: 企业知识库云端管理、托管新增资料与取消恢复本地
@@ -259,6 +260,14 @@ customizations:
       - MEA:enterprise-knowledge-page
     touchpoints:
       - src/main/enterprise/KnowledgeContentCommands.ts
+      - src/main/enterprise/KnowledgeFileCommands.ts
+      - src/renderer/pages/knowledge/hooks/useKnowledgeFileOperations.ts
+      - src/renderer/pages/knowledge/components/KnowledgeFileOperations.tsx
+      - src/renderer/pages/knowledge/utils/fileOperationLabels.ts
+      - src/renderer/pages/knowledge/panels/dataSource/DataSourcePanel.tsx
+      - src/renderer/pages/knowledge/panels/dataSource/DataSourcePanelHeader.tsx
+      - src/renderer/pages/knowledge/panels/dataSource/KnowledgeItemList.tsx
+      - src/renderer/pages/knowledge/panels/dataSource/KnowledgeItemRow.tsx
       - src/main/enterprise/KnowledgeWebManagement.ts
       - src/renderer/pages/knowledge/components/KnowledgeSourceUpload.tsx
       - src/renderer/pages/knowledge/components/KnowledgeWebButton.tsx
@@ -309,6 +318,10 @@ customizations:
       - src/renderer/pages/knowledge/utils/sharing.ts
     tests:
       - src/main/enterprise/__tests__/KnowledgeContentCommands.test.ts
+      - src/main/enterprise/__tests__/KnowledgeFileCommands.test.ts
+      - src/main/enterprise/__tests__/JavaKnowledgeFileOperations.test.ts
+      - src/renderer/pages/knowledge/hooks/__tests__/useKnowledgeFileOperations.test.ts
+      - src/renderer/pages/knowledge/components/__tests__/KnowledgeFileOperations.test.tsx
       - src/main/enterprise/__tests__/KnowledgeWebManagement.test.ts
       - src/main/enterprise/__tests__/CloudKnowledgeRecovery.test.ts
       - src/main/enterprise/__tests__/OrgKnowledgeService.javaUpload.test.ts
