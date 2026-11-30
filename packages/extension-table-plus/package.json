@@ -6,11 +6,11 @@
     "tiptap",
     "tiptap extension"
   ],
-  "homepage": "https://github.com/nanaya1/cherry-studio",
+  "homepage": "https://github.com/nanaya1/mea-cowork",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nanaya1/cherry-studio",
+    "url": "https://github.com/nanaya1/mea-cowork",
     "directory": "packages/extension-table-plus"
   },
   "files": [

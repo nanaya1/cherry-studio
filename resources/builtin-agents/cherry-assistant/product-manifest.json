@@ -4,7 +4,7 @@
     "name": "MEA Cowork",
     "version": "2.2.3",
     "description": "A powerful AI assistant for producer.",
-    "homepage": "https://github.com/nanaya1/cherry-studio"
+    "homepage": "https://github.com/nanaya1/mea-cowork"
   },
   "routes": {
     "primary": [

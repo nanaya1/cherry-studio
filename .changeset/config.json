@@ -8,7 +8,7 @@
   "changelog": [
     "@changesets/changelog-github",
     {
-      "repo": "nanaya1/cherry-studio"
+      "repo": "nanaya1/mea-cowork"
     }
   ],
   "commit": false,
