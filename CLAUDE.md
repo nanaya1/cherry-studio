@@ -222,7 +222,7 @@ The v2 refactor has landed. v1 data reaches v2 only through the migrators in `sr
 
 ## MEA Cowork Customization Rules (MUST FOLLOW)
 
-This repo is maintained as **MEA Cowork**, a customized fork of Cherry Studio (upstream `CherryHQ/cherry-studio`, fork repo `nanaya1/cherry-studio`) that periodically syncs from upstream. This section is fork-specific and **must be preserved verbatim when merging upstream changes**.
+This repo is maintained as **MEA Cowork**, a customized fork of Cherry Studio (upstream `CherryHQ/cherry-studio`, fork repo `nanaya1/mea-cowork`) that periodically syncs from upstream. This section is fork-specific and **must be preserved verbatim when merging upstream changes**.
 
 `.mea/customizations.yml` is the versioned source of truth for MEA behavior that must survive upstream merges. WorkBuddy memory and commit history are supporting evidence, not substitutes for this contract. Every MEA behavior change must add or update its customization entry in the same change, including production touchpoints and focused regression tests. New non-obvious branches use a stable `// MEA:<customization-id> ...` marker.
 
@@ -237,9 +237,9 @@ The rebranding follows one principle: **swap everything user-visible; keep exter
 | Rebranded (user-visible) | Compatibility (do NOT change) |
 | --- | --- |
 | `appId: com.meacowork.desktop`, `productName: MEA Cowork`, deep-link scheme `meacowork://` | Data dir `~/.cherrystudio`, database file `cherrystudio.sqlite`, `cherry.*` path namespaces, `cherry-media` scheme |
-| OAuth DCR `client_name: "MEA Cowork"`, `client_uri: https://github.com/nanaya1/cherry-studio` (original value kept as a comment in `src/main/ai/mcp/oauth/provider.ts`) | Updater/analytics request headers, NSIS GUID, Windows/Linux executable names |
+| OAuth DCR `client_name: "MEA Cowork"`, `client_uri: https://github.com/nanaya1/mea-cowork` (original value kept as a comment in `src/main/ai/mcp/oauth/provider.ts`) | Updater/analytics request headers, NSIS GUID, Windows/Linux executable names |
 
-Note: no `meacowork` organization exists on GitHub; the public repo URL is `https://github.com/nanaya1/cherry-studio` — never write `github.com/meacowork`.
+Note: no `meacowork` organization exists on GitHub; the public repo URL is `https://github.com/nanaya1/mea-cowork` — never write `github.com/meacowork`.
 
 ### Comment-out Editing (Highest Priority)
 

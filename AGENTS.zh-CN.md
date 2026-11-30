@@ -222,7 +222,7 @@ v2 重构已经完成。v1 数据只能通过 `src/main/data/migration/v2/` 中�
 
 ## MEA Cowork 定制规则（必须遵守）
 
-本仓库以 **MEA Cowork** 名义维护，是 Cherry Studio 的定制分支（上游 `CherryHQ/cherry-studio`，定制仓库 `nanaya1/cherry-studio`），定期同步上游。本节为 fork 专属规则，**合并上游改动时必须原样保留**。
+本仓库以 **MEA Cowork** 名义维护，是 Cherry Studio 的定制分支（上游 `CherryHQ/cherry-studio`，定制仓库 `nanaya1/mea-cowork`），定期同步上游。本节为 fork 专属规则，**合并上游改动时必须原样保留**。
 
 ### 品牌身份 vs 兼容身份
 
@@ -231,9 +231,9 @@ v2 重构已经完成。v1 数据只能通过 `src/main/data/migration/v2/` 中�
 | 已换牌（用户可见） | 兼容保留（不要改） |
 | --- | --- |
 | `appId: com.meacowork.desktop`、`productName: MEA Cowork`、深链协议 `meacowork://` | 数据目录 `~/.cherrystudio`、数据库文件 `cherrystudio.sqlite`、`cherry.*` 路径命名空间、`cherry-media` scheme |
-| OAuth DCR `client_name: "MEA Cowork"`、`client_uri: https://github.com/nanaya1/cherry-studio`（原值以注释保留在 `src/main/ai/mcp/oauth/provider.ts`） | 更新/analytics 请求头、NSIS GUID、Windows/Linux 可执行文件名 |
+| OAuth DCR `client_name: "MEA Cowork"`、`client_uri: https://github.com/nanaya1/mea-cowork`（原值以注释保留在 `src/main/ai/mcp/oauth/provider.ts`） | 更新/analytics 请求头、NSIS GUID、Windows/Linux 可执行文件名 |
 
-注意：GitHub 上不存在 `meacowork` 组织，对外仓库地址是 `https://github.com/nanaya1/cherry-studio`，不要写成 `github.com/meacowork`。
+注意：GitHub 上不存在 `meacowork` 组织，对外仓库地址是 `https://github.com/nanaya1/mea-cowork`，不要写成 `github.com/meacowork`。
 
 ### 注释式修改（最高优先级）
 
