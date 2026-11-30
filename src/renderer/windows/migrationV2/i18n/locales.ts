@@ -49,7 +49,7 @@ export const zhCN = {
   'migration.error.error_prefix': '错误信息：',
   'migration.error.title': '迁移失败',
   'migration.error.unknown': '未知错误',
-  'migration.error.v1_fallback.description': '您的原始数据完好保存，下载并安装 V1 版本即可继续使用。',
+  'migration.error.v1_fallback.description': '您的原始数据仍保留。请使用迁移前的 V1 版本继续工作。',
   'migration.error.v1_fallback.dismiss': '知道了',
   'migration.error.v1_fallback.download': '下载 V1 版本',
   'migration.error.v1_fallback.open_failed': '无法打开下载页面',
@@ -198,7 +198,8 @@ export const enUS = {
   'migration.error.error_prefix': 'Error: ',
   'migration.error.title': 'Migration Failed',
   'migration.error.unknown': 'Unknown error',
-  'migration.error.v1_fallback.description': 'Your original data is intact. Download and install V1 to keep working.',
+  'migration.error.v1_fallback.description':
+    'Your original data is intact. To keep working, use the V1 version you had before migration.',
   'migration.error.v1_fallback.dismiss': 'Got it',
   'migration.error.v1_fallback.download': 'Download V1',
   'migration.error.v1_fallback.open_failed': 'Could not open the download page',

@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUpRight, MonitorSmartphone, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
+import { MonitorSmartphone, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import type React from 'react'
 import type { FC } from 'react'
@@ -46,7 +46,7 @@ type PairingClaim = OutputFor<'api_gateway.remote.list_claims'>[number]
 
 const DeviceConnectionsSettings: FC = () => {
   const { theme } = useTheme()
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { apiGatewayConfig, apiGatewayRunning, apiGatewayLoading } = useApiGateway()
   const discoveryStatus = useSharedCacheValue('feature.remote_access.discovery_status')
@@ -77,12 +77,6 @@ const DeviceConnectionsSettings: FC = () => {
   const [revokingId, setRevokingId] = useState<string>()
   const invitationRequestId = useRef(0)
   const claimRequestId = useRef(0)
-
-  const openMobileDownload = () => {
-    const language = i18n.resolvedLanguage ?? i18n.language
-    const url = language.startsWith('zh') ? 'https://cherryai.com.cn/mobile' : 'https://cherryai.com/mobile'
-    void ipcApi.request('system.shell.open_external_website', url)
-  }
 
   const clearInvitation = useCallback(() => {
     invitationRequestId.current += 1
@@ -284,12 +278,6 @@ const DeviceConnectionsSettings: FC = () => {
                   {t('deviceConnections.pairing.hint')}
                 </div>
               </div>
-              <Tooltip content={t('deviceConnections.downloadMobileHint')}>
-                <Button variant="ghost" size="sm" onClick={openMobileDownload}>
-                  {t('deviceConnections.downloadMobile')}
-                  <ArrowUpRight className="size-3.5" />
-                </Button>
-              </Tooltip>
             </div>
 
             {(invitation || claims.length > 0) && (

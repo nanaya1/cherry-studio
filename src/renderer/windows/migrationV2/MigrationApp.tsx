@@ -503,19 +503,6 @@ const MigrationApp: React.FC = () => {
     }
   }
 
-  const openDownloadPage = async () => {
-    try {
-      if (await actions.openDownloadPage(i18n.language)) {
-        setV1DialogOpen(false)
-        return
-      }
-      showErrorToast(t('migration.error.v1_fallback.open_failed'))
-    } catch (error) {
-      logger.error('Failed to open the v1 download page', error as Error)
-      showErrorToast(t('migration.error.v1_fallback.open_failed'))
-    }
-  }
-
   const handleDiagnosticSaved = (logs: 'included' | 'not_included') => {
     setDiagnosticExportOpen(false)
     if (diagnosticResultTimerRef.current) clearTimeout(diagnosticResultTimerRef.current)
@@ -892,11 +879,7 @@ const MigrationApp: React.FC = () => {
         </div>
 
         <SkipMigrationDialog open={skipOpen} onOpenChange={setSkipOpen} onConfirm={() => void handleSkipConfirm()} />
-        <V1DownloadDialog
-          open={v1DialogOpen}
-          onOpenChange={setV1DialogOpen}
-          onDownload={() => void openDownloadPage()}
-        />
+        <V1DownloadDialog open={v1DialogOpen} onOpenChange={setV1DialogOpen} />
         <Dialog open={diagnosticExportOpen} onOpenChange={setDiagnosticExportOpen}>
           <DialogContent size="default">
             <DialogHeader>

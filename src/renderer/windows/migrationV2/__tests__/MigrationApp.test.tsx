@@ -25,7 +25,6 @@ const toastSuccessMock = vi.hoisted(() => vi.fn())
 const migrationHookMock = vi.hoisted(() => ({
   actions: {
     cancel: vi.fn(),
-    openDownloadPage: vi.fn(),
     restart: vi.fn(),
     retry: vi.fn(),
     skipMigration: vi.fn(),
@@ -246,24 +245,11 @@ vi.mock('../components', () => {
           )
         : null,
     // Mounted only while open, so its presence in the DOM is the "offer shown" signal.
-    V1DownloadDialog: ({
-      open,
-      onDownload,
-      onOpenChange
-    }: {
-      open?: boolean
-      onDownload?: () => void
-      onOpenChange?: (open: boolean) => void
-    }) =>
+    V1DownloadDialog: ({ open, onOpenChange }: { open?: boolean; onOpenChange?: (open: boolean) => void }) =>
       open
         ? React.createElement(
             'div',
             { 'data-testid': 'v1-download-dialog' },
-            React.createElement(
-              'button',
-              { type: 'button', 'data-testid': 'v1-download-button', onClick: onDownload },
-              'download'
-            ),
             React.createElement(
               'button',
               { type: 'button', 'data-testid': 'v1-dismiss-button', onClick: () => onOpenChange?.(false) },
@@ -328,7 +314,6 @@ describe('MigrationApp', () => {
       }
     })
     vi.mocked(migrationHookMock.actions.cancel).mockClear()
-    vi.mocked(migrationHookMock.actions.openDownloadPage).mockReset()
     vi.mocked(migrationHookMock.actions.restart).mockClear()
     vi.mocked(migrationHookMock.actions.retry).mockClear()
     vi.mocked(migrationHookMock.actions.skipMigration).mockClear()
@@ -868,36 +853,6 @@ describe('MigrationApp', () => {
       fireEvent.click(screen.getByTestId('v1-dismiss-button'))
 
       expect(dialog()).not.toBeInTheDocument()
-    })
-
-    it('closes after its download opens the page', async () => {
-      migrationHookMock.actions.openDownloadPage.mockResolvedValue(true)
-      migrationHookMock.progress = errorProgress
-      render(<MigrationApp />)
-      await openDialog()
-
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('v1-download-button'))
-      })
-
-      // The wizard language decides the regional site, so it must reach main.
-      expect(migrationHookMock.actions.openDownloadPage).toHaveBeenCalledExactlyOnceWith('en-US')
-      expect(toastErrorMock).not.toHaveBeenCalled()
-      expect(dialog()).not.toBeInTheDocument()
-    })
-
-    it('stays open when the download page cannot be opened', async () => {
-      migrationHookMock.actions.openDownloadPage.mockResolvedValue(false)
-      migrationHookMock.progress = errorProgress
-      render(<MigrationApp />)
-      await openDialog()
-
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('v1-download-button'))
-      })
-
-      expect(toastErrorMock).toHaveBeenCalledWith('migration.error.v1_fallback.open_failed')
-      expect(dialog()).toBeInTheDocument()
     })
   })
 
