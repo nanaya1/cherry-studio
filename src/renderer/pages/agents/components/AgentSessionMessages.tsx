@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react'
+import { memo, type ReactNode, useEffect, useMemo } from 'react'
 
 import { loggerService } from '@logger'
 import MessageList from '@renderer/components/chat/messages/MessageList'
@@ -59,6 +59,7 @@ type Props = {
   editBusy?: boolean
   respondToolApproval?: MessageListActions['respondToolApproval']
   navigateToForkSource?: NavigateToForkSource
+  messageTailContent?: ReactNode
 }
 
 const AgentSessionMessages = ({
@@ -89,7 +90,8 @@ const AgentSessionMessages = ({
   startEditing,
   editBusy,
   respondToolApproval,
-  navigateToForkSource
+  navigateToForkSource,
+  messageTailContent
 }: Props) => {
   const { session } = useSession(sessionId)
   const sessionTopicId = useMemo(() => buildAgentSessionTopicId(sessionId), [sessionId])
@@ -125,10 +127,17 @@ const AgentSessionMessages = ({
       backgroundTaskAnchorMessageId
         ? {
             messageId: backgroundTaskAnchorMessageId,
-            content: <AgentSessionBackgroundTasks sessionId={sessionId} />
+            content: messageTailContent ? (
+              <div className="flex flex-col items-start gap-2">
+                {messageTailContent}
+                <AgentSessionBackgroundTasks sessionId={sessionId} />
+              </div>
+            ) : (
+              <AgentSessionBackgroundTasks sessionId={sessionId} />
+            )
           }
         : undefined,
-    [backgroundTaskAnchorMessageId, sessionId]
+    [backgroundTaskAnchorMessageId, messageTailContent, sessionId]
   )
 
   const derivedTopic = useMemo<Topic>(

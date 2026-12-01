@@ -17,7 +17,7 @@ export default function IndustrialVideoSessionSurface({
   session: AgentSessionEntity
   sendMessage: (message: { text: string }) => Promise<boolean>
   executing: boolean
-  children: ReactNode
+  children: (messageTailContent: ReactNode) => ReactNode
 }) {
   const resumeStages = useCallback(
     (run: string) =>
@@ -38,8 +38,7 @@ export default function IndustrialVideoSessionSurface({
     <IndustrialVideoTaskSurface sessionId={session.id} renderSidePanel preview={review}>
       <ToolDisplayNamesContext value={INDUSTRIAL_VIDEO_TOOL_DISPLAY_NAMES}>
         <IndustrialVideoReviewFilesProvider workspace={session.workspace.path}>
-          <div className="shrink-0 px-4">{review}</div>
-          {children}
+          {children(review)}
         </IndustrialVideoReviewFilesProvider>
       </ToolDisplayNamesContext>
     </IndustrialVideoTaskSurface>

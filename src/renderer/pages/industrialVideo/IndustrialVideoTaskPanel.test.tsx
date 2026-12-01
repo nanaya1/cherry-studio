@@ -87,21 +87,26 @@ describe('IndustrialVideoTaskPanel', () => {
     refresh.mockReset()
   })
 
-  it('工业视频会话在分镜提交后就地提供当前审批', async () => {
+  it('工业视频会话把当前审批交给消息尾部，位于回复之后', async () => {
     record.state = 'storyboard_submitted'
     vi.mocked(ipcApi.request).mockResolvedValue({ review_version: 'current-review' })
     const session = { id: 's', workspace: { path: '/workspace' } } as AgentSessionEntity
     try {
       render(
         <IndustrialVideoSessionSurface session={session} executing={false} sendMessage={vi.fn()}>
-          <p>项目消息</p>
+          {(messageTail) => (
+            <article>
+              <p>项目消息</p>
+              {messageTail}
+            </article>
+          )}
         </IndustrialVideoSessionSurface>
       )
       const messages = screen.getByText('项目消息')
       const review = await screen.findByRole('region', { name: '客户端审核' })
       expect(messages).toBeVisible()
       expect(review).toBeVisible()
-      expect(review.compareDocumentPosition(messages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(messages.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(ipcApi.request).toHaveBeenCalledExactlyOnceWith('industrial_video.cowork_review_get', {
         sessionId: 's',
         run: 'r'

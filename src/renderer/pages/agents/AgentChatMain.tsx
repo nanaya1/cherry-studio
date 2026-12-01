@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { type ComponentProps, useCallback } from 'react'
+import { type ComponentProps, type ReactNode, useCallback } from 'react'
 
 import type { MessageListState } from '@renderer/components/chat/messages/types'
 import type {
@@ -42,6 +42,7 @@ interface AgentChatMainProps {
   startEditing: (messageId: string) => Promise<void>
   editBusy: boolean
   respondToolApproval: (input: MessageToolApprovalInput) => Promise<void>
+  messageTailContent?: ReactNode
 }
 
 export default function AgentChatMain({
@@ -67,7 +68,8 @@ export default function AgentChatMain({
   setActiveBranch,
   startEditing,
   editBusy,
-  respondToolApproval
+  respondToolApproval,
+  messageTailContent
 }: AgentChatMainProps) {
   const navigate = useNavigate()
   const navigateToForkSource = useCallback<NavigateToForkSource>(
@@ -105,6 +107,7 @@ export default function AgentChatMain({
           startEditing={agentId ? startEditing : undefined}
           editBusy={editBusy}
           respondToolApproval={agentId ? respondToolApproval : undefined}
+          messageTailContent={messageTailContent}
           navigateToForkSource={navigateToForkSource}
         />
       </div>

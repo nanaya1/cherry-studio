@@ -699,7 +699,7 @@ const AgentChatSessionCenter = ({
       </Suspense>
     </div>
   )
-  const messageList = (
+  const renderMessageList = (messageTailContent?: ReactNode) => (
     <AgentChatMain
       placement="docked"
       sessionMessagesEnabled={sessionMessagesEnabled}
@@ -724,8 +724,10 @@ const AgentChatSessionCenter = ({
       startEditing={runtime.startEditing}
       editBusy={runtime.editBusy}
       respondToolApproval={runtime.respondToolApproval}
+      messageTailContent={messageTailContent}
     />
   )
+  const messageList = renderMessageList()
   const main = (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       {isEmptyConversation && !industrialVideo && (
@@ -746,7 +748,7 @@ const AgentChatSessionCenter = ({
             session={session}
             sendMessage={runtime.sendMessage}
             executing={runtime.isPending}>
-            {messageList}
+            {renderMessageList}
           </IndustrialVideoSessionSurface>
         </Suspense>
       ) : (
