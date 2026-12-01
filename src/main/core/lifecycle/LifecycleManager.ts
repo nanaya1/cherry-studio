@@ -129,6 +129,15 @@ export class LifecycleManager extends EventEmitter {
     LifecycleManager.instance = null
   }
 
+  public prepareNextActivation(): void {
+    this.container.releaseDestroyedInstances()
+    this.phaseInitializationOrder.clear()
+    this.serviceTiming.clear()
+    this.servicePhase.clear()
+    this.phaseTiming.clear()
+    this.serviceSpans.clear()
+  }
+
   /**
    * Validate and adjust service phases based on dependencies
    * Should be called before starting any phase

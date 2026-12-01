@@ -40,6 +40,8 @@ export class Application {
   private lifecycleManager: LifecycleManager
   private isBootstrapped = false
   private serviceStartup: Promise<void> | undefined
+  private canActivateDataSpace = false
+  private processShutdownRequested = false
   private isShuttingDown = false
   private _isQuitting = false
   private quitGuardsPending = false
@@ -224,7 +226,7 @@ export class Application {
     logger.debug(`\n${this.lifecycleManager.getBootstrapSummary(totalDuration, regSummary.excluded)}`)
   }
 
-  private async startServices(): Promise<void> {
+  private async startServices(installElectronHandlers = true): Promise<void> {
     const background = this.lifecycleManager.startPhase(Phase.Background)
     const foreground = async () => {
       const [beforeReady, electronReady] = await Promise.allSettled([
@@ -235,7 +237,7 @@ export class Application {
       if (electronReady.status === 'rejected') throw electronReady.reason
       if (this.isShuttingDown) return
 
-      this.setupElectronHandlers()
+      if (installElectronHandlers) this.setupElectronHandlers()
       await this.lifecycleManager.startPhase(Phase.WhenReady)
     }
 
@@ -259,12 +261,49 @@ export class Application {
    * first line to read when diagnosing one.
    */
   public async shutdown(): Promise<void> {
+    this.processShutdownRequested = true
     await this.stopRuntime(true)
   }
 
   public async preparePersonalProfileSwitch(): Promise<{ clean: boolean }> {
     if (!this.canQuit()) return { clean: false }
-    return this.stopRuntime(false)
+    const result = await this.stopRuntime(false)
+    if (result.clean) this.canActivateDataSpace = true
+    return result
+  }
+
+  /**
+   * Start a fresh set of services after a clean data-space stop.
+   * The caller owns session binding and visibility of the new runtime.
+   */
+  public async activateDataSpace(root: string, kind: 'guest' | 'account'): Promise<void> {
+    if (this.processShutdownRequested || this.serviceStartup || !this.canActivateDataSpace) {
+      throw new Error('Cannot activate until the previous data space has stopped cleanly')
+    }
+
+    const nextPaths = buildPathRegistry({ root, kind })
+    this.lifecycleManager.prepareNextActivation()
+    this.canActivateDataSpace = false
+    this.pathMap = nextPaths
+    this.ensuredKeys.clear()
+    this.isBootstrapped = false
+    this.isShuttingDown = false
+    this._isQuitting = false
+
+    const startup = this.startServices(false)
+    this.serviceStartup = startup
+    try {
+      await startup
+    } catch (error) {
+      if (!this.isShuttingDown) await this.preparePersonalProfileSwitch()
+      throw error
+    } finally {
+      this.serviceStartup = undefined
+    }
+    if (this.isShuttingDown) return
+
+    this.isBootstrapped = true
+    this.lifecycleManager.allReady()
   }
 
   public relaunchAfterPersonalProfileSwitch(): void {
@@ -612,7 +651,7 @@ export class Application {
   private setupElectronHandlers(): void {
     // Non-macOS: quit through standard before-quit → will-quit flow when all windows close
     app.on('window-all-closed', () => {
-      if (!isMac) {
+      if (!isMac && !this.isShuttingDown) {
         this.quit()
       }
     })

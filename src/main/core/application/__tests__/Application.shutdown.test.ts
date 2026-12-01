@@ -8,6 +8,10 @@
  * that handler, with a real LifecycleManager underneath.
  */
 
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
 import { app } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
@@ -17,7 +21,7 @@ import { bootConfigService } from '@main/data/bootConfig'
 
 import { BaseService } from '../../lifecycle/BaseService'
 import { SERVICE_STOP_TIMEOUT_MS, SHUTDOWN_TIMEOUT_MS } from '../../lifecycle/constants'
-import { DependsOn, Injectable, ServicePhase } from '../../lifecycle/decorators'
+import { DependsOn, ErrorHandling, Injectable, ServicePhase } from '../../lifecycle/decorators'
 import { LifecycleManager } from '../../lifecycle/LifecycleManager'
 import { ServiceContainer } from '../../lifecycle/ServiceContainer'
 import { Phase } from '../../lifecycle/types'
@@ -144,6 +148,85 @@ describe('Application shutdown', () => {
     await Promise.all([boot, shutdown])
     expect(order).toEqual(['ready', 'stop', 'destroy'])
     expect(application.isReady()).toBe(false)
+  })
+
+  it('starts fresh services against each data-space path after a clean stop', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'mea-activation-'))
+    const application = Application.getInstance()
+    const container = application.getContainer()
+    const opened = new Set<string>()
+    const failingRoot = path.join(root, 'broken')
+    Object.assign(app, { whenReady: () => Promise.resolve(), getAppPath: () => root })
+
+    @Injectable('DataSpaceResource')
+    @ErrorHandling('fail-fast')
+    class DataSpaceResource extends BaseService {
+      public file = ''
+
+      protected override onInit() {
+        this.file = application.getPath('app.database.file')
+        opened.add(this.file)
+        if (application.getPath('app.userdata') === failingRoot) throw new Error('Expected init failure')
+      }
+
+      protected override onDestroy() {
+        opened.delete(this.file)
+      }
+    }
+
+    try {
+      const guestFile = path.join(root, 'guest', 'Data', 'cherrystudio.sqlite')
+      const accountRoot = path.join(root, 'account')
+      const accountFile = path.join(accountRoot, 'Data', 'cherrystudio.sqlite')
+      application.__setPathMapForTesting(
+        Object.freeze({ 'app.database.file': guestFile, 'app.userdata': path.join(root, 'guest') }) as PathMap
+      )
+      application.register(DataSpaceResource)
+      await application.getLifecycleManager().startPhase(Phase.WhenReady)
+      const guest = container.get<DataSpaceResource>('DataSpaceResource')
+      expect(opened).toEqual(new Set([guestFile]))
+
+      await expect(application.preparePersonalProfileSwitch()).resolves.toEqual({ clean: true })
+      expect(opened.size).toBe(0)
+      await application.activateDataSpace(accountRoot, 'account')
+
+      expect(container.get<DataSpaceResource>('DataSpaceResource')).not.toBe(guest)
+      expect(guest.isDestroyed).toBe(true)
+      expect(opened).toEqual(new Set([accountFile]))
+      expect(application.isReady()).toBe(true)
+
+      await expect(application.preparePersonalProfileSwitch()).resolves.toEqual({ clean: true })
+      await expect(application.activateDataSpace(failingRoot, 'account')).rejects.toThrow('Expected init failure')
+      expect(opened.size).toBe(0)
+      expect(application.isReady()).toBe(false)
+      await application.activateDataSpace(accountRoot, 'account')
+      expect(opened).toEqual(new Set([accountFile]))
+    } finally {
+      await application.shutdown()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('blocks data-space activation when a service times out during stop', async () => {
+    @Injectable('UnstoppableDataSpaceResource')
+    class UnstoppableDataSpaceResource extends BaseService {
+      protected override onStop() {
+        return neverSettles()
+      }
+    }
+
+    const application = Application.getInstance()
+    const container = application.getContainer()
+    application.register(UnstoppableDataSpaceResource)
+    await application.getLifecycleManager().startPhase(Phase.WhenReady)
+    const original = container.get<UnstoppableDataSpaceResource>('UnstoppableDataSpaceResource')
+
+    const stop = application.preparePersonalProfileSwitch()
+    await vi.advanceTimersByTimeAsync(SERVICE_STOP_TIMEOUT_MS)
+    await expect(stop).resolves.toEqual({ clean: false })
+    await expect(application.activateDataSpace(tmpdir(), 'account')).rejects.toThrow('stopped cleanly')
+    expect(container.get<UnstoppableDataSpaceResource>('UnstoppableDataSpaceResource')).toBe(original)
+    expect(original.isDestroyed).toBe(false)
   })
 
   it('should not force-exit when a single service times out, and still stop the rest', async () => {

@@ -12,7 +12,7 @@ const logger = loggerService.withContext('Lifecycle')
 /**
  * Abstract base class for all lifecycle-managed services
  * Provides lifecycle hooks and state management.
- * All services are singletons - attempting to instantiate twice will throw an error.
+ * Each service class can have only one live instance.
  */
 export abstract class BaseService {
   /** Track instantiated service classes to prevent duplicate instantiation */
@@ -349,6 +349,7 @@ export abstract class BaseService {
     await this.onDestroy()
     this._cleanupDisposables()
     this._state = LifecycleState.Destroyed
+    BaseService.instances.delete(this.constructor)
   }
 
   /**
