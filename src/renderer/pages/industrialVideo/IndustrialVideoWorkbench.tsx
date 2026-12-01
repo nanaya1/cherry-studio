@@ -264,6 +264,19 @@ export default function IndustrialVideoWorkbench({
   if (reviewOutput) {
     const settings = snapshot?.effective_settings as Record<string, unknown> | undefined
     const board = snapshot?.storyboard as { scenes?: unknown[] } | undefined
+    const requestedDuration = settings?.target_duration_s
+    const duration = typeof requestedDuration === 'string' ? Number(requestedDuration) : requestedDuration
+    const ratio = typeof settings?.aspect_ratio === 'string' ? settings.aspect_ratio.trim() : ''
+    const resolution = typeof settings?.resolution === 'string' ? settings.resolution.trim() : ''
+    const knownDuration = typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+    const shots = Array.isArray(board?.scenes) ? board.scenes.length : undefined
+    const partialSummary = [knownDuration ? `${duration} ${t('industrial_video.seconds')}` : '', ratio, resolution]
+      .filter(Boolean)
+      .join(' · ')
+    const summary =
+      knownDuration && ratio && resolution && shots !== undefined
+        ? t('industrial_video.workbench.review_summary', { duration, ratio, resolution, shots })
+        : partialSummary
     const canGenerate = Array.isArray(snapshot?.allowed_actions) && snapshot.allowed_actions.includes('generate_video')
     const waitingForUpdate =
       !handled && !executing && syncState === 'ready' && (snapshot?.draft_stale === true || !canGenerate)
@@ -271,14 +284,7 @@ export default function IndustrialVideoWorkbench({
     return (
       <section aria-label={t('industrial_video.workbench.client_review')} className="my-3 space-y-3 text-sm">
         <p className="font-medium">{t('industrial_video.workbench.review_ready')}</p>
-        <p className="text-xs text-muted-foreground">
-          {t('industrial_video.workbench.review_summary', {
-            duration: String(settings?.target_duration_s ?? '—'),
-            ratio: String(settings?.aspect_ratio ?? '—'),
-            resolution: String(settings?.resolution ?? '—'),
-            shots: board?.scenes?.length ?? 0
-          })}
-        </p>
+        {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
         {/* <IndustrialVideoReviewFiles output={reviewOutput} /> */}
         {/* <IndustrialVideoReviewFiles output={snapshot ?? reviewOutput} sessionId={sessionId} run={run} /> */}
         {/* 成功状态不常驻提示；原成功文案：已同步最新内容。 */}

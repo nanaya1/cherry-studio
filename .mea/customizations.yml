@@ -11,10 +11,11 @@ customizations:
   - id: industrial-video
     title: 工业视频智能体与任务会话
     owner: main
-    behavior: 新工业视频任务共用一个专用智能体，每次创建独立会话与系统工作区，模型和草稿按会话保存。新旧工业视频任务与普通任务共用侧栏任务列表，并显示视频图标以区分任务类型。保留旧任务的智能体绑定，制作轮次使用专用工具与工作台。审核签名需要主进程配置密钥。缺少全文保存版本时回读正文，确认未保存才允许原任务重试。回复结束清除运行提示，全文结果待核实时，主动发送先只读核对，确认未保存才放行本次发送。全文续跑先读服务端正文，已保存直接进入分镜；确认可重试后才重新领取同版全文任务。分镜审核卡跟随最后一条助手回复，放在同一消息的尾部。
+    behavior: 新工业视频任务共用一个专用智能体，每次创建独立会话与系统工作区，模型和草稿按会话保存。新旧工业视频任务与普通任务共用侧栏任务列表，并显示视频图标以区分任务类型。保留旧任务的智能体绑定，制作轮次使用专用工具与工作台。审核签名需要主进程配置密钥。缺少全文保存版本时回读正文，确认未保存才允许原任务重试。回复结束清除运行提示，全文结果待核实时，主动发送先只读核对，确认未保存才放行本次发送。全文续跑先读服务端正文，已保存直接进入分镜；确认可重试后才重新领取同版全文任务。分镜审核卡跟随最后一条助手回复，放在同一消息的尾部。审核摘要只显示审核快照提供的设置和镜头数量。
     markers:
       - MEA:industrial-video
     touchpoints:
+      - src/renderer/pages/industrialVideo/IndustrialVideoWorkbench.tsx
       - src/main/ai/agents/createIndustrialVideoSession.ts
       - src/main/ai/agentSession/AgentSessionRuntimeService.ts
       - src/main/ai/runtime/industrialVideoExecutionPolicy.ts
@@ -38,6 +39,7 @@ customizations:
       - src/shared/data/api/schemas/agentSessions.ts
       - src/shared/ipc/schemas/industrialVideo.ts
     tests:
+      - src/renderer/pages/industrialVideo/IndustrialVideoWorkbench.test.tsx
       - src/main/ai/agents/__tests__/createIndustrialVideoSession.test.ts
       - src/main/data/db/__tests__/industrialVideoSessionMigration.test.ts
       - src/main/features/industrialVideo/IndustrialVideoService.test.ts

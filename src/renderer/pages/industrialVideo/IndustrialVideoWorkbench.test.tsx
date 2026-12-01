@@ -77,6 +77,21 @@ describe('IndustrialVideoWorkbench', () => {
     })
   })
 
+  it.each([
+    { storyboard: { video_title: '装配电机' }, summary: '30 秒 · 16:9 · 1080P' },
+    { storyboard: { scenes: [{}, {}] }, summary: '30 秒 · 16:9 · 1080P · 2 个镜头' }
+  ])('审核摘要展示已知设置和已提供的镜头数量：$summary', async ({ storyboard, summary }) => {
+    const snapshot = {
+      review_version: 'review-1',
+      storyboard,
+      effective_settings: { target_duration_s: 30, aspect_ratio: '16:9', resolution: '1080P' }
+    }
+    vi.mocked(ipcApi.request).mockResolvedValue(snapshot as never)
+    render(<IndustrialVideoWorkbench sessionId="s" production={makeProduction()} reviewOutput={snapshot} />)
+    expect(await screen.findByText(summary)).toBeVisible()
+    expect(screen.queryByText(/0 个镜头/)).not.toBeInTheDocument()
+  })
+
   it.each([true, false])('恢复必须携带持久化原版本且仅成功后续模型：%s', async (accepted) => {
     const user = userEvent.setup()
     const resume = vi.fn(async () => undefined)
