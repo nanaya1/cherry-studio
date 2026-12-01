@@ -178,24 +178,21 @@ export class LifecycleManager extends EventEmitter {
     await cpuProfiler?.start()
 
     // Initialize services layer by layer, parallel within each layer
-    for (const layer of layers) {
+    for (const [index, layer] of layers.entries()) {
       for (const serviceName of layer) {
         this.servicePhase.set(serviceName, phase)
       }
       const results = await Promise.allSettled(layer.map((serviceName) => this.initializeService(serviceName)))
       for (const result of results) {
         if (result.status === 'rejected') {
-          // Re-throw to preserve fail-fast semantics.
-          // Graceful services won't reject (handleError doesn't throw for them).
+          // Failed initializers and their siblings may already own resources.
+          this.initializationOrder.push(...layers.slice(0, index + 1).flat())
           throw result.reason
         }
       }
     }
 
-    // Track overall initialization order
-    for (const layer of layers) {
-      this.initializationOrder.push(...layer)
-    }
+    this.initializationOrder.push(...layers.flat())
 
     const phaseDuration = performance.now() - phaseStart
     this.phaseTiming.set(phase, { duration: phaseDuration, serviceCount })
@@ -246,7 +243,7 @@ export class LifecycleManager extends EventEmitter {
   public async stopAll(): Promise<TeardownSummary> {
     const summary: TeardownSummary = { timedOut: [], failed: [] }
 
-    if (!this.initialized) {
+    if (this.initializationOrder.length === 0) {
       logger.warn('Services not initialized')
       return summary
     }
