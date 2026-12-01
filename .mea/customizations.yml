@@ -11,7 +11,7 @@ customizations:
   - id: industrial-video
     title: 工业视频智能体与任务会话
     owner: main
-    behavior: 新工业视频任务共用一个专用智能体，每次创建独立会话与系统工作区，模型和草稿按会话保存。新旧工业视频任务与普通任务共用侧栏任务列表，并显示视频图标以区分任务类型。保留旧任务的智能体绑定，制作轮次使用专用工具与工作台。审核签名需要主进程配置密钥。缺少全文保存版本时回读正文，确认未保存才允许原任务重试。回复结束清除运行提示，待核实期间拦住重复提交。
+    behavior: 新工业视频任务共用一个专用智能体，每次创建独立会话与系统工作区，模型和草稿按会话保存。新旧工业视频任务与普通任务共用侧栏任务列表，并显示视频图标以区分任务类型。保留旧任务的智能体绑定，制作轮次使用专用工具与工作台。审核签名需要主进程配置密钥。缺少全文保存版本时回读正文，确认未保存才允许原任务重试。回复结束清除运行提示，全文结果待核实时，主动发送先只读核对，确认未保存才放行本次发送。
     markers:
       - MEA:industrial-video
     touchpoints:
@@ -25,6 +25,7 @@ customizations:
       - src/main/ipc/handlers/industrialVideo.ts
       - src/renderer/components/app/Sidebar.tsx
       - src/renderer/pages/agents/components/sessions/SessionItem.tsx
+      - src/renderer/components/composer/variants/AgentComposer.tsx
       - src/renderer/pages/agents/AgentComposerSlot.tsx
       - src/renderer/pages/industrialVideo/IndustrialVideoAgentComposerSlot.tsx
       - src/renderer/pages/industrialVideo/IndustrialVideoComposer.tsx
@@ -38,6 +39,7 @@ customizations:
       - src/main/features/industrialVideo/IndustrialVideoService.test.ts
       - src/main/features/industrialVideo/industrialVideoWorkbenchSecurity.test.ts
       - src/renderer/pages/agents/components/sessions/__tests__/SessionItem.test.tsx
+      - src/renderer/components/composer/variants/__tests__/AgentComposer.test.tsx
       - src/renderer/pages/agents/__tests__/AgentComposerSlot.test.tsx
       - src/renderer/pages/industrialVideo/IndustrialVideoAgentComposerSlot.test.tsx
       - src/renderer/pages/industrialVideo/IndustrialVideoComposer.test.tsx

@@ -31,6 +31,7 @@ interface AgentComposerSlotProps {
   session: AgentSessionEntity
   sessionId: string
   sendMessage: AgentChatRuntimeState['sendMessage']
+  beforeSendDraft?: () => Promise<boolean>
   stop: AgentChatRuntimeState['stop']
   isStreaming: boolean
   messages?: readonly CherryUIMessage[]
@@ -60,6 +61,7 @@ function AgentComposerSlot({
   session,
   sessionId,
   sendMessage,
+  beforeSendDraft,
   stop,
   isStreaming,
   messages,
@@ -118,12 +120,17 @@ function AgentComposerSlot({
         externalContextControls
         canChangeModel={!isEditing}
         sendMessage={isEditing ? resendEditedMessage : sendMessage}
+        beforeSendDraft={isEditing ? undefined : beforeSendDraft}
         stop={stop}
         // isStreaming={!isEditing && (isStreaming || Boolean(taskBusy))}
         isStreaming={!isEditing && isStreaming}
         messages={isEditing ? undefined : messages}
         sendDisabled={
-          binary.blocked || sendDisabled || taskBusy || taskStopping || (isEditing && (isStreaming || editBusy))
+          binary.blocked ||
+          sendDisabled ||
+          taskBusy ||
+          taskStopping ||
+          (isEditing && (isStreaming || editBusy || !!beforeSendDraft))
         }
         onCreateEmptySession={isEditing ? undefined : onCreateEmptySession}
         compactWhenSingleLine={compactWhenSingleLine}

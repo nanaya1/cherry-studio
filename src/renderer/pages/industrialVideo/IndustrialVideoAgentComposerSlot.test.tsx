@@ -19,6 +19,8 @@ function IndustrialVideoAgentComposerSlot(props: ComponentProps<typeof Industria
 
 const state = vi.hoisted(() => ({
   record: null as {
+    sessionId?: string
+    run?: string
     state: string
     unknownSubmissions: { operation?: string }[]
     control?: { phase: string; stopRequested: boolean; epoch?: number }
@@ -28,7 +30,9 @@ const state = vi.hoisted(() => ({
   refresh: vi.fn().mockResolvedValue(undefined)
 }))
 const request = vi.hoisted(() => vi.fn())
+const notices = vi.hoisted(() => ({ info: vi.fn(), warning: vi.fn() }))
 vi.mock('@renderer/ipc', () => ({ ipcApi: { request } }))
+vi.mock('@renderer/services/toast', () => ({ toast: notices }))
 vi.mock('./useIndustrialVideoProduction', () => ({ useIndustrialVideoProduction: () => state }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../agents/AgentComposerSlot', () => ({
@@ -37,10 +41,17 @@ vi.mock('../agents/AgentComposerSlot', () => ({
     taskBusy,
     taskStopping,
     stop,
+    sendMessage,
+    beforeSendDraft,
     blockedReasonOverride
   }: ComponentProps<typeof IndustrialVideoAgentComposerSlot>) => (
     <>
-      <button type="button" disabled={sendDisabled}>
+      <button
+        type="button"
+        disabled={sendDisabled}
+        onClick={async () => {
+          if (!beforeSendDraft || (await beforeSendDraft())) await sendMessage({ text: '重试提交' })
+        }}>
         send
       </button>
       <span data-testid="blocked-reason">{blockedReasonOverride}</span>
@@ -168,19 +179,26 @@ describe('industrial video server execution guard', () => {
     expect(screen.queryByRole('button', { name: 'stop' })).not.toBeInTheDocument()
   })
 
-  it('全文待核实期间拦住发送，核实未保存后允许继续原任务', async () => {
+  it.each(['not_saved', 'saved', 'unknown'] as const)('发送前对账得到 %s，只有未保存才提交消息', async (outcome) => {
     state.record = {
+      sessionId: baseProps.sessionId,
+      run: 'run-1',
       state: 'planning',
       unknownSubmissions: [{ operation: 'full_script_task_submit' }],
       control: { phase: 'reconcile_required', stopRequested: false }
     }
-    const { rerender } = render(<IndustrialVideoAgentComposerSlot {...baseProps} />)
-    expect(screen.getByRole('button', { name: 'send' })).toBeDisabled()
+    const sendMessage = vi.fn().mockResolvedValue(true)
+    request.mockResolvedValueOnce({ outcome })
+    render(<IndustrialVideoAgentComposerSlot {...baseProps} sendMessage={sendMessage} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'send' })).toBeEnabled())
     expect(screen.queryByText('industrial_video.task.pending', { selector: '[role="status"]' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'industrial_video.task.refresh' })).not.toBeInTheDocument()
-    state.record = { state: 'failed', unknownSubmissions: [], control: { phase: 'idle', stopRequested: false } }
-    rerender(<IndustrialVideoAgentComposerSlot {...baseProps} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: 'send' })).toBeEnabled())
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'send' })))
+    expect(request).toHaveBeenCalledExactlyOnceWith('industrial_video.recheck_full_script', {
+      sessionId: baseProps.sessionId
+    })
+    if (outcome === 'not_saved') expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ text: '重试提交' })
+    else expect(sendMessage).not.toHaveBeenCalled()
   })
 
   it('停止待对账显示禁用发送按钮，已核实 stopped 才允许发送', async () => {

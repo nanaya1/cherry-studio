@@ -206,6 +206,7 @@ type Props = {
   externalContextControls?: boolean
   attachmentOnly?: boolean
   blockedReasonOverride?: string
+  beforeSendDraft?: () => Promise<boolean>
   sendMessage: (message?: { text: string }, options?: AgentComposerSendOptions) => Promise<boolean | void>
   stop: () => Promise<void>
   onCreateEmptySession?: () => void | Promise<unknown>
@@ -245,6 +246,7 @@ const AgentComposerRoot = ({
   resolvedWorkspaceWarning,
   attachmentOnly,
   blockedReasonOverride,
+  beforeSendDraft,
   sendMessage,
   stop,
   onCreateEmptySession,
@@ -426,6 +428,7 @@ const AgentComposerRoot = ({
         isStreaming={isStreaming}
         messages={messages}
         sendDisabled={sendDisabled}
+        beforeSendDraft={beforeSendDraft}
         attachmentOnly={attachmentOnly}
         blockedReasonOverride={blockedReasonOverride}
         compactWhenSingleLine={compactWhenSingleLine}
@@ -479,6 +482,7 @@ interface InnerProps {
   sendDisabled: boolean
   attachmentOnly?: boolean
   blockedReasonOverride?: string
+  beforeSendDraft?: () => Promise<boolean>
   compactWhenSingleLine: boolean
   previewInputFile?: ComposerInputFilePreviewAction
   launchOptions?: AgentComposerLaunchOptions
@@ -566,6 +570,7 @@ const AgentComposerInner = ({
   sendDisabled,
   attachmentOnly,
   blockedReasonOverride,
+  beforeSendDraft,
   compactWhenSingleLine,
   previewInputFile,
   launchOptions,
@@ -1333,9 +1338,10 @@ const AgentComposerInner = ({
 
   const permissionConfirmationInFlight = useRef(false)
   const sendQueuedPayload = useCallback(
-    async (payload: ComposerQueuedMessagePayload, followUp = false) => {
-      if (sendDisabled || permissionConfirmationInFlight.current) return false
+    async (payload: ComposerQueuedMessagePayload, followUp = false, directDraft = false) => {
+      if (sendDisabled || permissionConfirmationInFlight.current || (beforeSendDraft && !directDraft)) return false
       try {
+        if (beforeSendDraft && !(await beforeSendDraft())) return false
         if (agent?.configuration?.dsh_plan_permission_pending) {
           permissionConfirmationInFlight.current = true
           try {
@@ -1399,6 +1405,7 @@ const AgentComposerInner = ({
       accessiblePaths,
       agent,
       agentId,
+      beforeSendDraft,
       sendDisabled,
       chatSendMessage,
       initialDraft.files,
@@ -1462,7 +1469,7 @@ const AgentComposerInner = ({
     setPaused: setFollowupPaused
   } = useFollowupQueue({
     scopeKey: launchOptions?.editing ? `${sessionTopicId}:edit:${launchOptions.editing.messageId}` : sessionTopicId,
-    status: sendDisabled || launchOptions?.editing ? undefined : sessionStatus,
+    status: sendDisabled || beforeSendDraft || launchOptions?.editing ? undefined : sessionStatus,
     lastCompletedAt,
     onDrain: sendQueuedPayload
   })
@@ -1579,7 +1586,7 @@ const AgentComposerInner = ({
       directSendInFlightRef.current = true
       setIsDirectSending(true)
       try {
-        const sent = await sendQueuedPayload(payload, followUp)
+        const sent = await sendQueuedPayload(payload, followUp, true)
         if (sent) clearCurrentDraft()
       } finally {
         directSendInFlightRef.current = false

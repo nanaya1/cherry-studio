@@ -574,7 +574,7 @@ export const industrialVideoRequestSchemas = {
 
   'industrial_video.recheck_full_script': defineRoute({
     input: z.strictObject({ sessionId: sessionIdField }),
-    output: z.strictObject({ resolved: z.boolean() })
+    output: z.strictObject({ outcome: z.enum(['saved', 'not_saved', 'unknown']) })
   }),
 
   'industrial_video.get_records': defineRoute({
