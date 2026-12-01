@@ -141,7 +141,7 @@ No object literals besides the registry itself — the ESLint rule validates eve
 
 ## Bootstrap Order
 
-`buildPathRegistry()` runs once during preboot (after `app.setPath('userData', ...)`, before `app.whenReady()`). Key implications:
+`Application.initPathRegistry()` installs the initial snapshot once during preboot (after `app.setPath('userData', ...)`, before `app.whenReady()`). Calling `buildPathRegistry({ root, kind })` builds a separate snapshot for an absolute data-space root without installing it or changing Electron paths. Key implications:
 
 - Every value must depend only on sync Electron APIs, `process.resourcesPath`, or Node built-ins
 - Computer Use resolves its optional native SDK package on first path access in development. Missing native dependencies fail that feature's lookup without preventing application startup; packaged builds use `extraResources/computer-use`.

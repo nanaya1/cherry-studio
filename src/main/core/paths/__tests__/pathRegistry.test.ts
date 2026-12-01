@@ -42,6 +42,30 @@ afterEach(() => {
 })
 
 describe('buildPathRegistry', () => {
+  it('keeps guest and account paths separate when Electron process paths stay fixed', () => {
+    const guestRoot = path.resolve('/mock/userData')
+    const accountRoot = path.join(guestRoot, 'PersonalProfiles', 'account-a')
+    const guest = buildPathRegistry({ root: guestRoot, kind: 'guest' })
+    const account = buildPathRegistry({ root: accountRoot, kind: 'account' })
+
+    for (const [registry, root] of [
+      [guest, guestRoot],
+      [account, accountRoot]
+    ] as const) {
+      expect(registry['app.database.file']).toBe(path.join(root, 'Data', 'cherrystudio.sqlite'))
+      expect(registry['feature.files.data']).toBe(path.join(root, 'Data', 'Files'))
+      expect(registry['app.session.webview']).toBe(path.join(root, 'Partitions', 'webview'))
+      expect(registry['app.logs']).toBe(path.join(root, 'SpaceLogs'))
+    }
+    expect(guest['feature.mcp.memory_file']).toBe(path.join(guest['cherry.config'], 'memory.json'))
+    expect(account['feature.mcp.memory_file']).toBe(path.join(accountRoot, 'SpaceIntegrations', 'memory.json'))
+    expect(account['app.temp']).not.toBe(guest['app.temp'])
+    expect(account['app.root']).toBe(guest['app.root'])
+    expect(getPathMock).not.toHaveBeenCalledWith('userData')
+    expect(getPathMock).not.toHaveBeenCalledWith('sessionData')
+    expect(buildPathRegistry()['app.session']).toBe('/mock/sessionData')
+  })
+
   it('uses the installed native Computer Use runtime without a manual development binary', () => {
     getAppPathMock.mockReturnValue(path.resolve(import.meta.dirname, '../../../../..'))
     const runtime = buildPathRegistry()['feature.computer_use.runtime']
