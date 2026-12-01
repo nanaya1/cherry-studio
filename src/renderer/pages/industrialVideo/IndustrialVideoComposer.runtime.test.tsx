@@ -100,7 +100,8 @@ describe('工业视频真实 Composer 运行链', () => {
         },
         { timeout: 15000 }
       )
-      await user.click(editor)
+      // Move keyboard focus without asking JSDOM to resolve ProseMirror's pointer coordinates.
+      act(() => editor.focus())
       await user.paste('industrial video')
       if (entry === '已有会话') {
         await waitFor(() =>

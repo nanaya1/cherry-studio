@@ -23,6 +23,7 @@ customizations:
       - src/main/data/services/AgentSessionService.ts
       - src/main/features/industrialVideo/IndustrialVideoService.ts
       - src/renderer/pages/industrialVideo/IndustrialVideoComposer.tsx
+      - src/renderer/pages/industrialVideo/IndustrialVideoSessionSurface.tsx
       - src/renderer/pages/industrialVideo/NewIndustrialVideoPage.tsx
       - src/shared/data/api/schemas/agentSessions.ts
     tests:
@@ -31,6 +32,7 @@ customizations:
       - src/main/features/industrialVideo/IndustrialVideoService.test.ts
       - src/main/features/industrialVideo/industrialVideoWorkbenchSecurity.test.ts
       - src/renderer/pages/industrialVideo/IndustrialVideoComposer.test.tsx
+      - src/renderer/pages/industrialVideo/IndustrialVideoTaskPanel.test.tsx
       - src/renderer/pages/industrialVideo/NewIndustrialVideoPage.test.tsx
 
   - id: api-gateway-listener-isolation

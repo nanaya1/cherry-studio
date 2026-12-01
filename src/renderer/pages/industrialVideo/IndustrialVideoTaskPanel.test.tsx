@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '@renderer/i18n/resolver'
 import { ipcApi } from '@renderer/ipc'
+import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 
+import IndustrialVideoSessionSurface from './IndustrialVideoSessionSurface'
 import IndustrialVideoTaskPanel, { IndustrialVideoMessageReview } from './IndustrialVideoTaskPanel'
 
 vi.mock('./IndustrialVideoWorkbench', () => ({
@@ -14,6 +16,9 @@ vi.mock('./IndustrialVideoWorkbench', () => ({
 }))
 
 vi.mock('./DedicatedIndustrialVideoReview', () => ({ default: () => null }))
+vi.mock('./IndustrialVideoOrchestratedTask', () => ({
+  IndustrialVideoTaskSurface: ({ children }: { children: React.ReactNode }) => children
+}))
 
 const refresh = vi.fn()
 const record = {
@@ -80,6 +85,30 @@ describe('IndustrialVideoTaskPanel', () => {
     expect(await screen.findByRole('region', { name: '客户端审核' })).toHaveTextContent('新分镜待审核')
     record.state = 'blocked'
     refresh.mockReset()
+  })
+
+  it('工业视频会话在分镜提交后就地提供当前审批', async () => {
+    record.state = 'storyboard_submitted'
+    vi.mocked(ipcApi.request).mockResolvedValue({ review_version: 'current-review' })
+    const session = { id: 's', workspace: { path: '/workspace' } } as AgentSessionEntity
+    try {
+      render(
+        <IndustrialVideoSessionSurface session={session} executing={false} sendMessage={vi.fn()}>
+          <p>项目消息</p>
+        </IndustrialVideoSessionSurface>
+      )
+      const messages = screen.getByText('项目消息')
+      const review = await screen.findByRole('region', { name: '客户端审核' })
+      expect(messages).toBeVisible()
+      expect(review).toBeVisible()
+      expect(review.compareDocumentPosition(messages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(ipcApi.request).toHaveBeenCalledExactlyOnceWith('industrial_video.cowork_review_get', {
+        sessionId: 's',
+        run: 'r'
+      })
+    } finally {
+      record.state = 'blocked'
+    }
   })
 
   it('消息结束后记录延迟就绪也会自动显示审核，不依赖再次发送消息', async () => {
