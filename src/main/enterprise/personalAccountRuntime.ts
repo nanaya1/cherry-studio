@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 
-import { app, BrowserWindow, dialog, type MessageBoxOptions, safeStorage } from 'electron'
+import { BrowserWindow, dialog, type MessageBoxOptions, safeStorage } from 'electron'
 
 import { application } from '@application'
+import { loggerService } from '@logger'
 import { type PersonalProfile, resolvePersonalProfileLocation } from '@main/core/preboot/personalProfileLocation'
 import {
   commitPersonalProfile,
@@ -13,9 +14,12 @@ import {
 } from '@main/core/preboot/personalProfileSelection'
 import { PersonalProfileSwitch } from '@main/core/preboot/personalProfileSwitch'
 import { getPersonalDataRoot } from '@main/core/preboot/userDataLocation'
+import { t } from '@main/i18n'
 
 import { loginPersonalAccount, readPersonalAccountData } from './personalAccountLogin'
 import { applyPersonalModelSnapshot } from './personalModelSync'
+
+const logger = loggerService.withContext('PersonalAccountRuntime')
 
 let busy = false
 let stoppedRuntime = false
@@ -142,7 +146,7 @@ export async function getPersonalAccountDetails(): Promise<{ username: string; d
 export async function changePersonalAccount(
   input: Parameters<typeof loginPersonalAccount>[1] | null,
   confirmation: { title: string; message: string; cancel: string; proceed: string }
-): Promise<'updated' | 'cancelled' | 'busy' | 'relaunching'> {
+): Promise<'updated' | 'cancelled' | 'busy' | 'recovered' | 'relaunching'> {
   if (busy || stoppedRuntime) return 'busy'
   busy = true
   try {
@@ -188,13 +192,41 @@ export async function changePersonalAccount(
       return 'updated'
     }
 
+    const switchTitle = t('dialog.personal_profile.title')
+    const recoveryMessage = t('dialog.personal_profile.recovery_failed')
+    const recoveredMessage = t('dialog.personal_profile.restored')
+    const recoveryButtons = [t('dialog.legacy_upgrade.retry'), t('dialog.personal_profile.restart')]
+    const recoverSource = async (error: unknown): Promise<'recovered' | 'relaunching'> => {
+      logger.warn('Data-space switch failed; restoring previous space', error as Error)
+      for (;;) {
+        try {
+          await application.retryDataSpaceTeardown()
+          await application.activateDataSpace(resolvePersonalProfileLocation(root, previous), previous.kind)
+          return 'recovered'
+        } catch (recoveryError) {
+          logger.warn('Previous data space could not be restored', recoveryError as Error)
+          const { response } = await dialog.showMessageBox({
+            type: 'error',
+            title: switchTitle,
+            message: recoveryMessage,
+            buttons: recoveryButtons,
+            defaultId: 0,
+            cancelId: 0
+          })
+          if (response === 1) {
+            application.relaunchAfterPersonalProfileSwitch()
+            return 'relaunching'
+          }
+        }
+      }
+    }
+
     const coordinator = new PersonalProfileSwitch({
       confirmSwitch: async () => {
         const options: MessageBoxOptions = {
           type: 'question',
-          title: confirmation.title,
-          message: confirmation.message,
-          detail: app.isPackaged ? undefined : 'The app will exit. Run pnpm debug again to reopen it.',
+          title: switchTitle,
+          message: t('dialog.personal_profile.confirm'),
           buttons: [confirmation.cancel, confirmation.proceed],
           defaultId: 0,
           cancelId: 0
@@ -215,9 +247,24 @@ export async function changePersonalAccount(
         }
       },
       commitSelection: (profile) => commitPersonalProfile(root, previous, profile, credential),
-      relaunch: () => application.relaunchAfterPersonalProfileSwitch()
+      activateProfile: (profile, commit) =>
+        application.activateDataSpace(resolvePersonalProfileLocation(root, profile), profile.kind, commit),
+      recoverSource
     })
-    return await coordinator.switchTo(target)
+    const result = await coordinator.switchTo(target).catch(async (error) => {
+      if (!application.isQuitting) throw error
+      return recoverSource(error)
+    })
+    if (result === 'updated' || result === 'recovered') {
+      stoppedRuntime = false
+      modelSyncStatus = 'not_synced'
+      application.get('MainWindowService').showMainWindow()
+      if (result === 'recovered') {
+        dialog.showErrorBox(switchTitle, recoveredMessage)
+      }
+      void syncPersonalModelConfig().catch(() => undefined)
+    }
+    return result
   } finally {
     busy = false
   }

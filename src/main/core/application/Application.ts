@@ -8,6 +8,7 @@ import { loggerService } from '@logger'
 import {
   type Disposable,
   LifecycleManager,
+  LifecycleState,
   Phase,
   type ServiceConstructor,
   ServiceContainer,
@@ -50,6 +51,7 @@ export class Application {
   private isBootstrapped = false
   private serviceStartup: Promise<void> | undefined
   private canActivateDataSpace = false
+  private dataSpaceTeardownPending: { stopping: string[]; destroying: string[] } | undefined
   private activatingDataSpace = false
   private dataSpaceStopPending = false
   private processShutdownRequested = false
@@ -308,6 +310,19 @@ export class Application {
     })
   }
 
+  public async retryDataSpaceTeardown(): Promise<void> {
+    const pending = this.dataSpaceTeardownPending
+    if (!pending || this.processShutdownRequested || this.dataSpaceStopPending) return
+    const stopped = pending.stopping.every((name) => {
+      const service = this.container.getInstance(name)
+      return service?.isDestroyed || service?.state === LifecycleState.Stopped
+    })
+    if (!stopped || !pending.destroying.every((name) => this.container.getInstance(name)?.isDestroyed)) return
+
+    this.isShuttingDown = false
+    await this.preparePersonalProfileSwitch(false)
+  }
+
   /**
    * Start a fresh set of services after a clean data-space stop.
    * The caller owns session binding and visibility of the new runtime.
@@ -348,7 +363,12 @@ export class Application {
 
     openSenderGate()
     this.isBootstrapped = true
-    this.lifecycleManager.allReady()
+    try {
+      this.lifecycleManager.allReady()
+    } catch (error) {
+      // The selection has been committed. A post-start notification cannot roll it back.
+      logger.error('Data space readiness notification failed', error as Error)
+    }
   }
 
   public relaunchAfterPersonalProfileSwitch(): void {
@@ -396,6 +416,12 @@ export class Application {
     // no way to tell which pass each entry came from.
     const elapsed = `${(performance.now() - start).toFixed(3)}ms`
     const unclean = [stopSummary, destroySummary].some((s) => s.timedOut.length > 0 || s.failed.length > 0)
+    const onlyTimeouts =
+      stopSummary.failed.length === 0 && destroySummary.failed.every((name) => stopSummary.timedOut.includes(name))
+    this.dataSpaceTeardownPending =
+      !finishLogging && unclean && onlyTimeouts
+        ? { stopping: stopSummary.timedOut, destroying: destroySummary.timedOut }
+        : undefined
     if (unclean) {
       logger.warn(`Shutdown complete, but not cleanly (${elapsed})`, { stop: stopSummary, destroy: destroySummary })
     } else {

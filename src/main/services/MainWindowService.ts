@@ -171,7 +171,7 @@ export class MainWindowService extends BaseService {
     // (in createWindow's trailing updateDockVisibility), so the Dock is hidden
     // from the moment the app finishes launching.
     const isLaunchToTray = application.get('PreferenceService').get('app.tray.on_launch')
-    if (isLaunchToTray) {
+    if (isLaunchToTray && !application.isDataSpaceActivating) {
       application.get('WindowManager').behavior.setMacShowInDockByType(WindowType.Main, false)
       // Suppress only the process-launch window; runtime rebuilds must show.
       this.suppressInitialLaunchShow = true
@@ -813,6 +813,7 @@ export class MainWindowService extends BaseService {
   }
 
   public showMainWindow(initData?: MainWindowInitData) {
+    if (application.isDataSpaceActivating) return
     // Lift any close-to-tray override so the Dock icon reappears as the user
     // brings the main window back. Idempotent when the app is not currently
     // in tray mode — WM deduplicates via its dockShouldBeVisible flag.

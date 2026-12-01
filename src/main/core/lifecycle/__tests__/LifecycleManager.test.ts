@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BaseService } from '../BaseService'
 import { when } from '../conditions'
 import { SERVICE_STOP_TIMEOUT_MS } from '../constants'
-import { Conditional, DependsOn, ErrorHandling, Injectable } from '../decorators'
+import { Conditional, DependsOn, ErrorHandling, Injectable, ServicePhase } from '../decorators'
 import { LifecycleManager } from '../LifecycleManager'
 import { ServiceContainer } from '../ServiceContainer'
 import { LifecycleEvents, LifecycleState, type Pausable, Phase, ServiceInitError } from '../types'
@@ -193,14 +193,29 @@ describe('LifecycleManager', () => {
         }
       }
 
+      @Injectable('DeferredResource')
+      @ServicePhase(Phase.Background)
+      class DeferredResource extends BaseService {
+        constructor() {
+          super()
+          openResources.add('deferred')
+        }
+
+        protected override onDestroy() {
+          openResources.delete('deferred')
+        }
+      }
+
       const manager = LifecycleManager.getInstance()
       const container = manager['container']
       container.register(ParentResource)
       container.register(SiblingResource)
       container.register(FailingResource)
+      container.register(DeferredResource)
+      container.get('DeferredResource')
 
       await expect(initializeServices(manager)).rejects.toThrow(ServiceInitError)
-      expect(openResources).toEqual(new Set(['parent', 'sibling', 'failing']))
+      expect(openResources).toEqual(new Set(['parent', 'sibling', 'failing', 'deferred']))
 
       await expect(manager.stopAll()).resolves.toEqual({ timedOut: [], failed: [] })
       await expect(manager.destroyAll()).resolves.toEqual({ timedOut: [], failed: [] })

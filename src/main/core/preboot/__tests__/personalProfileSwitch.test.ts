@@ -19,10 +19,11 @@ afterEach(() => {
 })
 
 describe('PersonalProfileSwitch', () => {
-  it('keeps the guest selected until teardown completes, then relaunches into the target account', async () => {
+  it('keeps the guest selected until teardown and target startup complete', async () => {
     const stopped = Promise.withResolvers<{ clean: boolean }>()
     const enteredTeardown = Promise.withResolvers<void>()
-    const relaunch = vi.fn(() => expect(readPersonalProfileSelection(root)).toEqual(target))
+    const enteringTarget = Promise.withResolvers<void>()
+    const targetReady = Promise.withResolvers<void>()
     const coordinator = new PersonalProfileSwitch({
       confirmSwitch: async () => true,
       stopCurrentProfile: () => {
@@ -30,7 +31,12 @@ describe('PersonalProfileSwitch', () => {
         return stopped.promise
       },
       commitSelection: (profile) => writePersonalProfileSelection(root, profile),
-      relaunch
+      activateProfile: async (_, commit) => {
+        enteringTarget.resolve()
+        await targetReady.promise
+        commit()
+      },
+      recoverSource: async () => 'recovered'
     })
 
     const result = coordinator.switchTo(target)
@@ -38,23 +44,26 @@ describe('PersonalProfileSwitch', () => {
     expect(readPersonalProfileSelection(root)).toEqual({ kind: 'guest' })
     await expect(coordinator.switchTo(target)).resolves.toBe('busy')
     stopped.resolve({ clean: true })
-    await expect(result).resolves.toBe('relaunching')
-    expect(relaunch).toHaveBeenCalledOnce()
+    await enteringTarget.promise
+    expect(readPersonalProfileSelection(root)).toEqual({ kind: 'guest' })
+    targetReady.resolve()
+    await expect(result).resolves.toBe('updated')
+    expect(readPersonalProfileSelection(root)).toEqual(target)
   })
 
-  it('does not commit or relaunch after a failed teardown', async () => {
-    const relaunch = vi.fn()
+  it('does not commit or activate after a failed teardown', async () => {
+    const activateProfile = vi.fn()
     const coordinator = new PersonalProfileSwitch({
       confirmSwitch: async () => true,
       stopCurrentProfile: async () => ({ clean: false }),
       commitSelection: (profile) => writePersonalProfileSelection(root, profile),
-      relaunch
+      activateProfile,
+      recoverSource: async () => 'recovered'
     })
 
     await expect(coordinator.switchTo(target)).rejects.toThrow('did not stop cleanly')
     expect(readPersonalProfileSelection(root)).toEqual({ kind: 'guest' })
-    expect(relaunch).not.toHaveBeenCalled()
-    await expect(coordinator.switchTo(target)).resolves.toBe('busy')
+    expect(activateProfile).not.toHaveBeenCalled()
   })
 
   it('lets the user cancel before stopping work and retry the switch later', async () => {
@@ -63,11 +72,32 @@ describe('PersonalProfileSwitch', () => {
       confirmSwitch: vi.fn<() => Promise<boolean>>().mockResolvedValueOnce(false).mockResolvedValueOnce(true),
       stopCurrentProfile,
       commitSelection: (profile) => writePersonalProfileSelection(root, profile),
-      relaunch: () => {}
+      activateProfile: async (_, commit) => commit(),
+      recoverSource: async () => 'recovered'
     })
     await expect(coordinator.switchTo(target)).resolves.toBe('cancelled')
     expect(stopCurrentProfile).not.toHaveBeenCalled()
     expect(readPersonalProfileSelection(root)).toEqual({ kind: 'guest' })
-    await expect(coordinator.switchTo(target)).resolves.toBe('relaunching')
+    await expect(coordinator.switchTo(target)).resolves.toBe('updated')
+  })
+
+  it('restores the previous space when target activation fails before commit', async () => {
+    const previous = readPersonalProfileSelection(root)
+    const error = new Error('Target database failed to initialize')
+    const recoverSource = vi.fn(async () => {
+      expect(readPersonalProfileSelection(root)).toEqual(previous)
+      return 'recovered' as const
+    })
+    const coordinator = new PersonalProfileSwitch({
+      confirmSwitch: async () => true,
+      stopCurrentProfile: async () => ({ clean: true }),
+      commitSelection: (profile) => writePersonalProfileSelection(root, profile),
+      activateProfile: async () => {
+        throw error
+      },
+      recoverSource
+    })
+    await expect(coordinator.switchTo(target)).resolves.toBe('recovered')
+    expect(recoverSource).toHaveBeenCalledWith(error)
   })
 })

@@ -1,5 +1,5 @@
 # Bilingual-pair consistency record (docs/dev/i18n/README.md).
 # After editing either side, update its counterpart and re-record with:
 #   pnpm docs:check-pairing --write .agents/notes/proposed/architecture/2026-11-30-personal-profile-live-switch.md
-2026-11-30-personal-profile-live-switch.md: c1a2838a7c045ddfdcadf80cec528b396da1638e
-2026-11-30-personal-profile-live-switch.zh.md: 4159bd0ef9654c9a4214106914a91606583f7077
+2026-11-30-personal-profile-live-switch.md: 9e57b99551425f39e54c9fbf2024e4dc3f2d6d42
+2026-11-30-personal-profile-live-switch.zh.md: 8ba96b1fe9b985b1411cebcc781cd999c4843a16

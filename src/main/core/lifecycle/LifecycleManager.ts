@@ -284,8 +284,13 @@ export class LifecycleManager extends EventEmitter {
     const start = performance.now()
     const summary: TeardownSummary = { timedOut: [], failed: [] }
 
-    // Destroy in reverse order
-    const destroyOrder = [...this.initializationOrder].reverse()
+    // A failed phase may leave instances obtained lazily before their own layer ran.
+    const initializedNames = new Set(this.initializationOrder)
+    const lazyNames = this.container
+      .getAll()
+      .filter(({ instance, provider }) => instance && !initializedNames.has(provider.metadata.name))
+      .map(({ provider }) => provider.metadata.name)
+    const destroyOrder = [...this.initializationOrder, ...lazyNames].reverse()
 
     for (const serviceName of destroyOrder) {
       const outcome = await this.destroyService(serviceName, SERVICE_STOP_TIMEOUT_MS)
@@ -294,7 +299,8 @@ export class LifecycleManager extends EventEmitter {
     }
 
     this.initialized = false
-    this.initializationOrder = []
+    const remaining = new Set([...summary.timedOut, ...summary.failed])
+    this.initializationOrder = destroyOrder.filter((name) => remaining.has(name)).reverse()
     this.pausedByCascade.clear()
     this.stoppedByCascade.clear()
     logTeardownSummary('destroy', summary, performance.now() - start)
@@ -356,7 +362,7 @@ export class LifecycleManager extends EventEmitter {
    */
   private async stopSingle(serviceName: string, timeoutMs?: number): Promise<TeardownOutcome> {
     const instance = this.container.getInstance(serviceName)
-    if (!instance || instance.state === LifecycleState.Stopped) return 'completed'
+    if (!instance || instance.isDestroyed || instance.state === LifecycleState.Stopped) return 'completed'
 
     // Defensive: a service left mid-stop must not get a second concurrent
     // _doStop(). Unreachable today — the runtime path has no ceiling, so

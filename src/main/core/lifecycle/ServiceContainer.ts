@@ -48,9 +48,9 @@ export class ServiceContainer {
 
   /** Preserve registration metadata while releasing a fully destroyed service set. */
   public releaseDestroyedInstances(): void {
-    for (const { instance } of this.services.values()) {
+    for (const [name, { instance }] of this.services) {
       if (instance && !(instance as BaseService).isDestroyed) {
-        throw new Error('Cannot activate while a previous service is still live')
+        throw new Error(`Cannot activate while previous service '${name}' is still live`)
       }
     }
     for (const entry of this.services.values()) {

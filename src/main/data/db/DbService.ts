@@ -42,12 +42,12 @@ const logger = loggerService.withContext('DbService')
 @Priority(10)
 @ErrorHandling('fail-fast')
 export class DbService extends BaseService {
-  private sqlite: Database.Database
-  private db: DbType
+  private sqlite!: Database.Database
+  private db!: DbType
   private pragmasConfigured = false
+  private initialized = false
 
-  constructor() {
-    super()
+  private openConnection(): void {
     try {
       this.ensureDatabaseIntegrity()
       // better-sqlite3 opens a bare filesystem path (not a file: URL) and keeps a single
@@ -146,9 +146,11 @@ export class DbService extends BaseService {
    * Lifecycle: Initialize database with WAL mode, run migrations and seeds
    */
   protected onInit(): void {
+    this.openConnection()
     this.configurePragmas()
     this.migrateDb()
     new SeedRunner(this.db).runAll(seeders)
+    this.initialized = true
   }
 
   /**
@@ -302,8 +304,12 @@ export class DbService extends BaseService {
   }
 
   protected override onDestroy(): void {
-    checkpointTruncateAssert(this.sqlite)
-    this.sqlite.close()
+    if (!this.sqlite?.open) return
+    try {
+      if (this.initialized) checkpointTruncateAssert(this.sqlite)
+    } finally {
+      this.sqlite.close()
+    }
   }
 
   /**

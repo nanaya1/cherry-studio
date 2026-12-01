@@ -224,10 +224,11 @@ describe('Application shutdown', () => {
   })
 
   it('blocks data-space activation when a service times out during stop', async () => {
+    const finish = Promise.withResolvers<void>()
     @Injectable('UnstoppableDataSpaceResource')
     class UnstoppableDataSpaceResource extends BaseService {
       protected override onStop() {
-        return neverSettles()
+        return finish.promise
       }
     }
 
@@ -243,6 +244,13 @@ describe('Application shutdown', () => {
     await expect(application.activateDataSpace(tmpdir(), 'account')).rejects.toThrow('stopped cleanly')
     expect(container.get<UnstoppableDataSpaceResource>('UnstoppableDataSpaceResource')).toBe(original)
     expect(original.isDestroyed).toBe(false)
+
+    await application.retryDataSpaceTeardown()
+    expect(original.isDestroyed).toBe(false)
+    finish.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    await application.retryDataSpaceTeardown()
+    expect(original.isDestroyed).toBe(true)
   })
 
   it('keeps source services alive if requests do not finish before a profile stop', async () => {
