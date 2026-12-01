@@ -182,7 +182,7 @@ export class MainWindowService extends BaseService {
     // may download on first run) must never delay window creation. No-op in prod.
     void installDevtoolsExtensions()
 
-    this.openMainWindow()
+    if (!application.isDataSpaceActivating) this.openMainWindow()
   }
 
   protected async onDestroy() {

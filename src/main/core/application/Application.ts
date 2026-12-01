@@ -49,6 +49,7 @@ export class Application {
   private isBootstrapped = false
   private serviceStartup: Promise<void> | undefined
   private canActivateDataSpace = false
+  private activatingDataSpace = false
   private dataSpaceStopPending = false
   private processShutdownRequested = false
   private isShuttingDown = false
@@ -296,7 +297,7 @@ export class Application {
    * Start a fresh set of services after a clean data-space stop.
    * The caller owns session binding and visibility of the new runtime.
    */
-  public async activateDataSpace(root: string, kind: 'guest' | 'account'): Promise<void> {
+  public async activateDataSpace(root: string, kind: 'guest' | 'account', commit?: () => void): Promise<void> {
     if (this.processShutdownRequested || this.serviceStartup || !this.canActivateDataSpace) {
       throw new Error('Cannot activate until the previous data space has stopped cleanly')
     }
@@ -314,19 +315,23 @@ export class Application {
     this.isShuttingDown = false
     this._isQuitting = false
 
-    beginDataSpaceSenders()
+    this.activatingDataSpace = true
+    const openSenderGate = beginDataSpaceSenders(false)
     const startup = this.startServices(false)
     this.serviceStartup = startup
     try {
       await startup
+      if (this.isShuttingDown) throw new Error('Data space activation interrupted by shutdown')
+      commit?.()
     } catch (error) {
       if (!this.isShuttingDown) await this.preparePersonalProfileSwitch()
       throw error
     } finally {
       this.serviceStartup = undefined
+      this.activatingDataSpace = false
     }
-    if (this.isShuttingDown) return
 
+    openSenderGate()
     this.isBootstrapped = true
     this.lifecycleManager.allReady()
   }
@@ -717,6 +722,10 @@ export class Application {
    */
   public isReady(): boolean {
     return this.isBootstrapped
+  }
+
+  public get isDataSpaceActivating(): boolean {
+    return this.activatingDataSpace
   }
 
   /**

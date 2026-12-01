@@ -48,6 +48,22 @@ describe('OrgStateStore', () => {
     expect(Object.keys(store.snapshot()).length).toBe(0)
   })
 
+  it('reloads organization state when the same process opens another data space', () => {
+    let space = 'guest'
+    applicationMock.getPath.mockImplementation(() => join(tmp, space, 'Skills'))
+    const store = new OrgStateStore()
+    store.markDeleted('example', 'guest-hash')
+
+    space = 'account'
+    expect(store.deletedHash('example')).toBeUndefined()
+    store.markDeleted('example', 'account-hash')
+
+    space = 'guest'
+    expect(store.deletedHash('example')).toBe('guest-hash')
+    space = 'account'
+    expect(store.deletedHash('example')).toBe('account-hash')
+  })
+
   it('upsert 后 get 返回记录并持久化到文件', () => {
     const store = new OrgStateStore()
     store.upsert('demo-skill', { version: '1.0.0', contentHash: 'abc123', skillId: 's1', folderName: 'demo-skill' })

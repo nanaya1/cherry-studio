@@ -13,11 +13,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
-import { app } from 'electron'
+import { app, type WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
 import type { PathMap } from '@main/core/paths/pathRegistry'
-import { trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
+import { isDataSpaceSender, registerDataSpaceSender, trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import { BaseService } from '../../lifecycle/BaseService'
@@ -163,8 +163,10 @@ describe('Application shutdown', () => {
     @ErrorHandling('fail-fast')
     class DataSpaceResource extends BaseService {
       public file = ''
+      public readonly sender = {} as WebContents
 
       protected override onInit() {
+        registerDataSpaceSender(this.sender)
         this.file = application.getPath('app.database.file')
         opened.add(this.file)
         if (application.getPath('app.userdata') === failingRoot) throw new Error('Expected init failure')
@@ -189,9 +191,16 @@ describe('Application shutdown', () => {
 
       await expect(application.preparePersonalProfileSwitch()).resolves.toEqual({ clean: true })
       expect(opened.size).toBe(0)
-      await application.activateDataSpace(accountRoot, 'account')
+      await application.activateDataSpace(accountRoot, 'account', () => {
+        const activating = container.get<DataSpaceResource>('DataSpaceResource')
+        expect(isDataSpaceSender(activating.sender)).toBe(false)
+        expect(application.isDataSpaceActivating).toBe(true)
+      })
 
-      expect(container.get<DataSpaceResource>('DataSpaceResource')).not.toBe(guest)
+      const account = container.get<DataSpaceResource>('DataSpaceResource')
+      expect(account).not.toBe(guest)
+      expect(isDataSpaceSender(account.sender)).toBe(true)
+      expect(isDataSpaceSender(guest.sender)).toBe(false)
       expect(guest.isDestroyed).toBe(true)
       expect(opened).toEqual(new Set([accountFile]))
       expect(application.isReady()).toBe(true)
@@ -200,6 +209,12 @@ describe('Application shutdown', () => {
       await expect(application.activateDataSpace(failingRoot, 'account')).rejects.toThrow('Expected init failure')
       expect(opened.size).toBe(0)
       expect(application.isReady()).toBe(false)
+      await expect(
+        application.activateDataSpace(accountRoot, 'account', () => {
+          throw new Error('Expected selection write failure')
+        })
+      ).rejects.toThrow('Expected selection write failure')
+      expect(opened.size).toBe(0)
       await application.activateDataSpace(accountRoot, 'account')
       expect(opened).toEqual(new Set([accountFile]))
     } finally {

@@ -17,7 +17,7 @@ import { applyPersonalModelSnapshot } from './personalModelSync'
 
 let busy = false
 let stoppedRuntime = false
-let modelSync: Promise<number | null> | undefined
+let modelSync: { controller: AbortController; promise: Promise<number | null> } | undefined
 let modelSyncStatus: 'not_synced' | 'sync_failed' | 'no_models' | 'ready' = 'not_synced'
 
 export function getPersonalModelSyncStatus() {
@@ -52,14 +52,17 @@ export async function checkPersonalAccountCredential(
 }
 
 export function syncPersonalModelConfig(): Promise<number | null> {
+  if (stoppedRuntime) return Promise.resolve(null)
   if (!modelSync) {
-    modelSync = syncActivePersonalModels()
+    const controller = new AbortController()
+    const promise = syncActivePersonalModels(controller.signal)
       .then(
         (count) => {
           if (count !== null) modelSyncStatus = count === 0 ? 'no_models' : 'ready'
           return count
         },
         (error: unknown) => {
+          if (controller.signal.aborted) return null
           modelSyncStatus = 'sync_failed'
           throw error
         }
@@ -67,11 +70,12 @@ export function syncPersonalModelConfig(): Promise<number | null> {
       .finally(() => {
         modelSync = undefined
       })
+    modelSync = { controller, promise }
   }
-  return modelSync
+  return modelSync.promise
 }
 
-async function syncActivePersonalModels(): Promise<number | null> {
+async function syncActivePersonalModels(signal: AbortSignal): Promise<number | null> {
   const root = getPersonalDataRoot()
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return null
@@ -82,10 +86,10 @@ async function syncActivePersonalModels(): Promise<number | null> {
     await fetch(`${personalAccountEndpoint()}/api/v1/client/model/config`, {
       redirect: 'error',
       headers: { token },
-      signal: AbortSignal.timeout(30_000)
+      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
     })
   )
-  if (stoppedRuntime || !encrypted.equals(readFileSync(file))) return null
+  if (signal.aborted || stoppedRuntime || !encrypted.equals(readFileSync(file))) return null
   return applyPersonalModelSnapshot(snapshot, profile)
 }
 
@@ -184,7 +188,7 @@ export async function changePersonalAccount(
       saveCredential()
       if (input) {
         writePersonalProfileSelection(root, target)
-        void (modelSync ?? Promise.resolve())
+        void (modelSync?.promise ?? Promise.resolve())
           .catch(() => undefined)
           .then(syncPersonalModelConfig)
           .catch(() => undefined)
@@ -207,11 +211,16 @@ export async function changePersonalAccount(
         const { response } = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
         return response === 1
       },
-      stopCurrentProfile: () => {
+      stopCurrentProfile: async () => {
         stoppedRuntime = true
-        return application.preparePersonalProfileSwitch().finally(() => {
+        const sync = modelSync
+        sync?.controller.abort()
+        await sync?.promise.catch(() => undefined)
+        try {
+          return await application.preparePersonalProfileSwitch()
+        } finally {
           if (!application.isQuitting) stoppedRuntime = false
-        })
+        }
       },
       commitSelection: (profile) => {
         saveCredential()

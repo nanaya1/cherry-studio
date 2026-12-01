@@ -2,10 +2,16 @@ import type { WebContents } from 'electron'
 
 // Initial startup also has preboot windows outside WindowManager.
 let registeredSenders: WeakSet<WebContents> | null | undefined
+let acceptingSenders = true
 const inFlightRequests = new Set<Promise<void>>()
 
-export function beginDataSpaceSenders(): void {
-  registeredSenders = new WeakSet()
+export function beginDataSpaceSenders(accepting = true): () => void {
+  const nextSenders = new WeakSet<WebContents>()
+  registeredSenders = nextSenders
+  acceptingSenders = accepting
+  return () => {
+    if (registeredSenders === nextSenders) acceptingSenders = true
+  }
 }
 
 export function closeDataSpaceSenders(): void {
@@ -14,9 +20,10 @@ export function closeDataSpaceSenders(): void {
 
 export function suspendDataSpaceSenders(): () => void {
   const previous = registeredSenders
-  registeredSenders = null
+  const wasAccepting = acceptingSenders
+  acceptingSenders = false
   return () => {
-    registeredSenders = previous
+    if (registeredSenders === previous) acceptingSenders = wasAccepting
   }
 }
 
@@ -56,5 +63,8 @@ export function registerDataSpaceSender(sender: WebContents): void {
 }
 
 export function isDataSpaceSender(sender: WebContents | undefined): boolean {
-  return registeredSenders === undefined || (sender !== undefined && registeredSenders?.has(sender) === true)
+  return (
+    acceptingSenders &&
+    (registeredSenders === undefined || (sender !== undefined && registeredSenders?.has(sender) === true))
+  )
 }
