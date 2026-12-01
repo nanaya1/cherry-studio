@@ -794,6 +794,23 @@ function OrgKnowledgeDetailSession({
           <SearchPanel baseId={base.id} onOpen={setTarget} />
         ) : (
           <>
+            {/* MEA:enterprise-knowledge-page 文件维护独立于筛选工具栏，首屏直接展示上传操作。 */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-3 pb-2">
+              <h2 className="text-sm font-medium text-foreground">{t('knowledge.org.files.title')}</h2>
+              {editable && !operations.busy && !operations.blocked && (!owned || publicLibrary) ? (
+                <KnowledgeSourceUpload
+                  key={`${base.id}-${currentParentId}`}
+                  baseId={base.id}
+                  parentId={currentParentId}
+                  onChanged={async () => {
+                    setDirectoryItems(null)
+                    const refreshed = await refresh()
+                    onShared?.()
+                    return refreshed
+                  }}
+                />
+              ) : null}
+            </div>
             {itemsError ? (
               <div role="alert" className="px-3 pb-2 text-error text-sm">
                 <p>{itemsError}</p>
@@ -1000,6 +1017,7 @@ function OrgKnowledgeDetailSession({
               }
               toolbarActions={
                 <>
+                  {/* 原上传入口位于筛选行，移至知识库文件标题旁。
                   {editable && !operations.busy && !operations.blocked && (!owned || publicLibrary) ? (
                     <KnowledgeSourceUpload
                       key={`${base.id}-${currentParentId}`}
@@ -1012,6 +1030,7 @@ function OrgKnowledgeDetailSession({
                       }}
                     />
                   ) : null}
+                  */}
                   {publicLibrary ? (
                     <Select
                       value={statusFilter}

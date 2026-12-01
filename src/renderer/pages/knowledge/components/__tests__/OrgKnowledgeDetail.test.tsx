@@ -286,10 +286,8 @@ describe('云端删除交互', () => {
     await screen.findByText(item.title)
     expect(screen.getByText(i18n.t('knowledge.org.knowledge_manager'))).toBeInTheDocument()
     expect(screen.queryByText(i18n.t('knowledge.org.space_administrator'))).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: i18n.t('knowledge.data_source.toolbar.add') }))
-    await user.click(
-      await screen.findByRole('menuitem', { name: i18n.t('knowledge.data_source.add_dialog.sources.file') })
-    )
+    expect(screen.getByRole('heading', { name: i18n.t('knowledge.org.files.title') })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_file') }))
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith('enterprise.knowledge.upload_source', {
         baseId: base.id,
@@ -314,8 +312,73 @@ describe('云端删除交互', () => {
     expect(request).toHaveBeenCalledWith('enterprise.knowledge.open_web_management', { baseId: base.id, create: false })
     rerender(<OrgKnowledgeDetail base={{ ...base, editable: false }} owned={false} publicLibrary />)
     await screen.findByText(item.title)
-    expect(screen.queryByRole('button', { name: i18n.t('knowledge.data_source.toolbar.add') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: i18n.t('knowledge.org.files.upload_file') })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: i18n.t('knowledge.org.files.upload_directory') })
+    ).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: i18n.t('knowledge.org.web_management') })).not.toBeInTheDocument()
+  })
+  it('目录上传直接使用当前目录，等待期间两个上传入口均禁用', async () => {
+    const directory = {
+      ...item,
+      id: 'orgkb:folder',
+      fileId: 'orgkb:folder-file',
+      type: 'directory',
+      title: '目录',
+      documentId: null
+    }
+    const original = request.getMockImplementation()!
+    let finish!: (value: boolean) => void
+    request.mockImplementation((route, input) => {
+      if (route === 'enterprise.knowledge.items')
+        return Promise.resolve({ items: input.parentId ? [item] : [directory], total: 1, nextCursor: null })
+      if (route === 'enterprise.knowledge.upload_source')
+        return new Promise((resolve) => {
+          finish = resolve
+        })
+      return original(route, input)
+    })
+    const user = userEvent.setup()
+    render(<OrgKnowledgeDetail base={{ ...base, editable: true }} owned={false} publicLibrary />)
+    await user.click(await screen.findByText(directory.title))
+    await screen.findByText(item.title)
+    await user.click(screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_directory') }))
+    expect(request).toHaveBeenCalledWith('enterprise.knowledge.upload_source', {
+      baseId: base.id,
+      parentId: directory.fileId,
+      kind: 'directory'
+    })
+    expect(screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_file') })).toBeDisabled()
+    expect(screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_directory') })).toBeDisabled()
+    await act(async () => finish(true))
+    expect(await screen.findByText(i18n.t('knowledge.org.native_upload_submitted'))).toBeInTheDocument()
+  })
+
+  it('上传结果未知时两个入口保持锁定，刷新失败不能解锁或重发', async () => {
+    const original = request.getMockImplementation()!
+    request.mockImplementation((route, input) =>
+      route === 'enterprise.knowledge.upload_source'
+        ? Promise.reject(new Error('上传结果未确认'))
+        : original(route, input)
+    )
+    const user = userEvent.setup()
+    render(<OrgKnowledgeDetail base={{ ...base, editable: true }} owned={false} />)
+    await screen.findByText(item.title)
+    await user.click(screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_file') }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('上传结果未确认')
+    request.mockImplementation((route, input) =>
+      route === 'enterprise.knowledge.items' ? Promise.reject(new Error('目录刷新失败')) : original(route, input)
+    )
+    await user.click(screen.getByRole('button', { name: i18n.t('knowledge.org.refresh') }))
+    expect(await screen.findAllByRole('alert')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ textContent: expect.stringContaining('目录刷新失败') })])
+    )
+    const uploadFile = screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_file') })
+    const uploadDirectory = screen.getByRole('button', { name: i18n.t('knowledge.org.files.upload_directory') })
+    expect(uploadFile).toBeDisabled()
+    expect(uploadDirectory).toBeDisabled()
+    await user.click(uploadDirectory)
+    expect(request.mock.calls.filter(([route]) => route === 'enterprise.knowledge.upload_source')).toHaveLength(1)
   })
   it('本人云端文件确认后删除，刷新列表并保留本机资料', async () => {
     let deleted = false
