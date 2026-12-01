@@ -305,14 +305,13 @@ describe('工业视频真实新建路由', () => {
     expect(dataApiService.post).not.toHaveBeenCalled()
   })
 
-  it('工业视频历史在后台刷新时仍能创建任务', async () => {
-    MockUseDataApiUtils.mockQueryResult('/agent-sessions', {
-      data: { items: [] },
-      isRefreshing: true
-    })
+  it('创建页不重复渲染侧栏的已有任务', async () => {
+    MockUseDataApiUtils.mockQueryData('/agent-sessions', {
+      items: [{ id: 'video-history', name: '历史工业视频任务', featureKind: 'industrial-video' }]
+    } as never)
     await openEntry()
-    const user = userEvent.setup()
-    await user.type(await screen.findByRole('textbox', { name: '视频需求' }), '刷新期间的需求')
-    expect(screen.getByRole('button', { name: 'industrial_video.generate' })).toBeEnabled()
+    expect(await screen.findByRole('heading', { name: 'industrial_video.create.marketing' })).toBeVisible()
+    expect(screen.queryByText('历史工业视频任务')).not.toBeInTheDocument()
+    expect(screen.queryByText('workspace.history.agentTasks')).not.toBeInTheDocument()
   })
 })

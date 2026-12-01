@@ -1,5 +1,5 @@
 import { arrayMove } from '@dnd-kit/sortable'
-import { CalendarClock, Clapperboard, Plus, Puzzle, Shapes, Wrench } from 'lucide-react'
+import { CalendarClock, Plus, Puzzle, Shapes, Video, Wrench } from 'lucide-react'
 import type { ReactElement, Ref } from 'react'
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -424,6 +424,13 @@ export default function Sidebar({
         onOpen: () => navigateRouteTab('/app/new-task', t('workspace.newTask.title'))
       },
       {
+        key: 'workspace:industrial-video',
+        label: t('industrial_video.title'),
+        renderIcon: (size: number) => <Video size={size} />,
+        isActive: () => pathname.startsWith('/app/industrial-video'),
+        onOpen: () => navigateRouteTab('/app/industrial-video', t('industrial_video.title'))
+      },
+      {
         key: 'workspace:toolbox',
         label: t('workspace.toolbox.title'),
         renderIcon: (size: number) => <Wrench size={size} />,
@@ -436,13 +443,6 @@ export default function Sidebar({
         renderIcon: (size: number) => <Puzzle size={size} />,
         isActive: () => pathname.startsWith('/app/skills-connectors'),
         onOpen: () => navigateRouteTab('/app/skills-connectors', t('workspace.skillsConnectors.title'))
-      },
-      {
-        key: 'workspace:industrial-video',
-        label: t('industrial_video.title'),
-        renderIcon: (size: number) => <Clapperboard size={size} />,
-        isActive: () => pathname.startsWith('/app/industrial-video'),
-        onOpen: () => navigateRouteTab('/app/industrial-video', t('industrial_video.title'))
       },
       {
         key: 'workspace:scheduled-tasks',

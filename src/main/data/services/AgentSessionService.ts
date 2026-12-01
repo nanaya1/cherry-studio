@@ -864,9 +864,7 @@ export class AgentSessionService {
     const inTrash = query.inTrash === true
     const taskFilter =
       query.scope === 'all-conversations' || inTrash || query.ids ? undefined : ordinaryConversationFilter
-    const featureFilter = query.featureKind
-      ? eq(sessionsTable.featureKind, query.featureKind)
-      : taskFilter && generalSessionFilter
+    const featureFilter = query.featureKind ? eq(sessionsTable.featureKind, query.featureKind) : undefined
     const activeAgentFilter = !inTrash && query.agentId ? isNotNull(agentsTable.id) : undefined
 
     const items: Array<{ session: AgentSessionEntity; pinOrderKey?: string }> = []

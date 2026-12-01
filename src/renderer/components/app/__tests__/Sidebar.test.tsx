@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type * as SwrModule from 'swr'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CommandContextMenuExtraItem } from '@renderer/components/command'
@@ -156,7 +157,7 @@ vi.mock('@renderer/hooks/usePersonalAccountDetails', () => ({
   usePersonalAccountDetails: mocks.personalAccount
 }))
 vi.mock('swr', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('swr')>()
+  const actual = await importOriginal<typeof SwrModule>()
   return {
     ...actual,
     default: (key: unknown, ...args: unknown[]) =>
@@ -352,6 +353,7 @@ vi.mock('react-i18next', () => ({
       if (key === 'title.launchpad') return 'Launchpad'
       if (key === 'settings.scheduledTasks.title') return 'Scheduled Tasks'
       if (key === 'workspace.newTask.title') return 'New task'
+      if (key === 'industrial_video.title') return 'Industrial Video'
       if (key === 'workspace.resources.title') return 'Resource Center'
       if (key === 'workspace.skillsConnectors.title') return 'Skills & Connectors'
       if (key === 'workspace.localUser') return 'Local user'
@@ -470,6 +472,7 @@ describe('app Sidebar', () => {
 
     expect(getSidebarProps().navigationEntries?.map((entry) => entry.label)).toEqual([
       'New task',
+      'Industrial Video',
       'workspace.toolbox.title',
       'Skills & Connectors',
       'Scheduled Tasks'
@@ -546,7 +549,10 @@ describe('app Sidebar', () => {
   it('opens conversation and task history entries at their exact routes', async () => {
     const user = userEvent.setup()
     mocks.topics = [{ id: 'topic-1', name: 'Release planning' }]
-    mocks.sessions = [{ id: 'session-1', name: 'Audit dependencies' }]
+    mocks.sessions = [
+      { id: 'session-1', name: 'Audit dependencies' },
+      { id: 'video-session', name: 'Industrial video task' }
+    ]
 
     render(<Sidebar />)
 
@@ -567,6 +573,8 @@ describe('app Sidebar', () => {
     expect(taskList.parentElement).toHaveClass('[-webkit-app-region:no-drag]')
     await user.click(screen.getByRole('button', { name: 'Audit dependencies' }))
     expect(mocks.openAgentConversationTab).toHaveBeenLastCalledWith('session-1', 'Audit dependencies')
+    await user.click(screen.getByRole('button', { name: 'Industrial video task' }))
+    expect(mocks.openAgentConversationTab).toHaveBeenLastCalledWith('video-session', 'Industrial video task')
     expect(mocks.updateTab).not.toHaveBeenCalled()
   })
 

@@ -1,10 +1,8 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 
 import { cacheService } from '@data/CacheService'
 import { dataApiService } from '@data/DataApiService'
-import { useQuery } from '@renderer/data/hooks/useDataApi'
 import { ipcApi } from '@renderer/ipc'
 import type { CacheIndustrialVideoDraft } from '@shared/data/cache/cacheValueTypes'
 
@@ -13,7 +11,6 @@ import IndustrialVideoPage from './IndustrialVideoPage'
 
 export default function NewIndustrialVideoPage() {
   const navigate = useNavigate()
-  const { t } = useTranslation()
   const pendingSession = useRef<{ id: string; modelId: string } | null>(null)
   const [configured, setConfigured] = useState(false)
   useEffect(() => {
@@ -28,9 +25,6 @@ export default function NewIndustrialVideoPage() {
       active = false
     }
   }, [])
-  const { data } = useQuery('/agent-sessions', {
-    query: { featureKind: 'industrial-video', limit: 50, sortBy: 'lastActivityAt', sortOrder: 'desc' }
-  })
   const ensureSession = useCallback(async (draft: CacheIndustrialVideoDraft) => {
     if (!draft.modelId) throw new Error('industrial_video.select_model')
     if (!pendingSession.current) {
@@ -58,28 +52,5 @@ export default function NewIndustrialVideoPage() {
     [navigate]
   )
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1">
-        <IndustrialVideoPage ensureSession={configured ? ensureSession : undefined} onSessionCreated={openSession} />
-      </div>
-      {Boolean(data?.items?.length) && (
-        <details className="max-h-[30%] overflow-auto border-t border-border px-6 py-3 text-sm">
-          <summary className="cursor-pointer text-muted-foreground">{t('workspace.history.agentTasks')}</summary>
-          <ul className="mt-2 space-y-1">
-            {data?.items.map((session) => (
-              <li key={session.id}>
-                <Link
-                  to="/app/agents"
-                  search={{ sessionId: session.id }}
-                  className="block rounded-md px-2 py-1.5 hover:bg-accent">
-                  {session.name || t('industrial_video.title')}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
-  )
+  return <IndustrialVideoPage ensureSession={configured ? ensureSession : undefined} onSessionCreated={openSession} />
 }

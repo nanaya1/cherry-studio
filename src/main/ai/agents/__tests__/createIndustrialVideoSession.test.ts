@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { agentTable } from '@data/db/schemas/agent'
 import { agentWorkspaceTable } from '@data/db/schemas/agentWorkspace'
+import { pinTable } from '@data/db/schemas/pin'
 import { userModelTable } from '@data/db/schemas/userModel'
 import { userProviderTable } from '@data/db/schemas/userProvider'
 import { agentService } from '@data/services/AgentService'
@@ -64,5 +65,34 @@ describe('industrial video session creation', () => {
     expect(() => createIndustrialVideoSession('anthropic::missing')).toThrow()
     expect(dbh.db.select().from(agentTable).all()).toEqual([])
     expect(dbh.db.select().from(agentWorkspaceTable).all()).toEqual([])
+  })
+
+  it('lists pinned industrial video tasks with ordinary tasks and keeps the ordinary default session', () => {
+    dbh.db
+      .insert(agentTable)
+      .values({ id: 'general-agent', type: 'claude-code', name: 'Assistant', instructions: '', orderKey: 'a0' })
+      .run()
+    const ordinary = agentSessionService.create({
+      agentId: 'general-agent',
+      name: '普通任务',
+      workspace: { type: 'system' }
+    })
+    const video = createIndustrialVideoSession(firstModel)
+    const anotherVideo = createIndustrialVideoSession(secondModel)
+    dbh.db
+      .insert(pinTable)
+      .values({ id: 'video-task-pin', entityType: 'session', entityId: video.id, orderKey: 'a0' })
+      .run()
+
+    const pinnedPage = agentSessionService.listByCursor({ scope: 'ordinary', limit: 1 })
+    expect(pinnedPage.items.map((session) => session.id)).toEqual([video.id])
+    expect(pinnedPage.nextCursor).toBeDefined()
+    const ordinaryPage = agentSessionService.listByCursor({
+      scope: 'ordinary',
+      limit: 2,
+      cursor: pinnedPage.nextCursor
+    })
+    expect(ordinaryPage.items.map((session) => session.id)).toEqual([anotherVideo.id, ordinary.id])
+    expect(agentSessionService.getLatestActive()?.id).toBe(ordinary.id)
   })
 })
