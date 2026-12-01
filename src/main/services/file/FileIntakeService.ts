@@ -99,6 +99,15 @@ export class FileIntakeService extends BaseService {
     for (const upload of this.uploads.values())
       if (upload.ownerId === owner.ownerId) await this.cancel(owner, upload.uploadId)
   }
+
+  async cancelActiveUploads(): Promise<void> {
+    await this.load()
+    for (const upload of this.uploads.values()) {
+      if (upload.state === 'receiving' || upload.state === 'verifying') {
+        await this.cancel(upload, upload.uploadId, true)
+      }
+    }
+  }
   private syncDirectory(directory: string): Promise<void> {
     return this.store.syncDirectory(directory)
   }
@@ -372,11 +381,11 @@ export class FileIntakeService extends BaseService {
       .finally(() => this.verifying.delete(key))
     this.verifying.set(key, work)
   }
-  cancel(owner: FileIntakeOwner, id: string) {
+  cancel(owner: FileIntakeOwner, id: string, onlyUnfinished = false) {
     return this.serial(this.key(owner, id), async () => {
       this.check()
       const upload = this.uploads.get(this.key(owner, id))
-      if (upload) {
+      if (upload && (!onlyUnfinished || upload.state === 'receiving' || upload.state === 'verifying')) {
         await this.save({ ...upload, state: 'cancelled' })
         if (!this.pins.has(this.key(owner, id))) {
           await rm(path.dirname(this.file(upload)), { recursive: true, force: true })

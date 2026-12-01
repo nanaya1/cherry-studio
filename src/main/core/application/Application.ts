@@ -21,7 +21,8 @@ import {
   beginDataSpaceSenders,
   closeDataSpaceSenders,
   drainDataSpaceRequests,
-  suspendDataSpaceSenders
+  suspendDataSpaceSenders,
+  trackDataSpaceRequest
 } from '@main/core/security/dataSpaceSenders'
 import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
 import { bootConfigService } from '@main/data/bootConfig'
@@ -275,14 +276,16 @@ export class Application {
     await this.stopRuntime(true)
   }
 
-  public async preparePersonalProfileSwitch(): Promise<{ clean: boolean }> {
+  public async preparePersonalProfileSwitch(cancelUserWork = true): Promise<{ clean: boolean }> {
     if (this.dataSpaceStopPending || this.isShuttingDown || !this.canQuit()) return { clean: false }
     this.dataSpaceStopPending = true
     const resumeSenders = suspendDataSpaceSenders()
     try {
-      if (!(await drainDataSpaceRequests(SHUTDOWN_TIMEOUT_MS))) {
+      const cancelled = cancelUserWork ? this.cancelProfileWork() : Promise.resolve(true)
+      const drained = await drainDataSpaceRequests(SHUTDOWN_TIMEOUT_MS)
+      if (!drained || !(await cancelled)) {
         if (!this.isShuttingDown) resumeSenders()
-        logger.warn('Data space still has in-flight IPC requests')
+        logger.warn('Data space work could not be stopped')
         return { clean: false }
       }
       const result = await this.stopRuntime(false)
@@ -291,6 +294,18 @@ export class Application {
     } finally {
       this.dataSpaceStopPending = false
     }
+  }
+
+  private cancelProfileWork(): Promise<boolean> {
+    const streams = this.container.getInstance<ServiceRegistry['AiStreamManager']>('AiStreamManager')
+    const uploads = this.container.getInstance<ServiceRegistry['FileIntakeService']>('FileIntakeService')
+    return trackDataSpaceRequest(async () => {
+      const results = await Promise.allSettled([
+        streams?.cancelActiveStreams('profile-switch'),
+        uploads?.cancelActiveUploads()
+      ])
+      return results.every((result) => result.status === 'fulfilled')
+    })
   }
 
   /**
@@ -324,7 +339,7 @@ export class Application {
       if (this.isShuttingDown) throw new Error('Data space activation interrupted by shutdown')
       commit?.()
     } catch (error) {
-      if (!this.isShuttingDown) await this.preparePersonalProfileSwitch()
+      if (!this.isShuttingDown) await this.preparePersonalProfileSwitch(false)
       throw error
     } finally {
       this.serviceStartup = undefined

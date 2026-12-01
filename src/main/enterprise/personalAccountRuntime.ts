@@ -1,12 +1,14 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import path from 'node:path'
+import { readFileSync } from 'node:fs'
 
 import { app, BrowserWindow, dialog, type MessageBoxOptions, safeStorage } from 'electron'
 
 import { application } from '@application'
 import { type PersonalProfile, resolvePersonalProfileLocation } from '@main/core/preboot/personalProfileLocation'
 import {
+  commitPersonalProfile,
+  personalCredentialPath,
   readPersonalProfileSelection,
+  writePersonalCredential,
   writePersonalProfileSelection
 } from '@main/core/preboot/personalProfileSelection'
 import { PersonalProfileSwitch } from '@main/core/preboot/personalProfileSwitch'
@@ -31,7 +33,7 @@ export async function checkPersonalAccountCredential(
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return 'unavailable'
   try {
-    const token = safeStorage.decryptString(readFileSync(credentialPath(root, profile)))
+    const token = safeStorage.decryptString(readFileSync(personalCredentialPath(root, profile)))
     const response = await fetch(`${personalAccountEndpoint()}/api/v1/auth/me`, {
       redirect: 'error',
       headers: { token },
@@ -79,7 +81,7 @@ async function syncActivePersonalModels(signal: AbortSignal): Promise<number | n
   const root = getPersonalDataRoot()
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return null
-  const file = credentialPath(root, profile)
+  const file = personalCredentialPath(root, profile)
   const encrypted = readFileSync(file)
   const token = safeStorage.decryptString(encrypted)
   const snapshot = await readPersonalAccountData(
@@ -91,10 +93,6 @@ async function syncActivePersonalModels(signal: AbortSignal): Promise<number | n
   )
   if (signal.aborted || stoppedRuntime || !encrypted.equals(readFileSync(file))) return null
   return applyPersonalModelSnapshot(snapshot, profile)
-}
-
-function credentialPath(root: string, profile: PersonalProfile): string {
-  return path.join(resolvePersonalProfileLocation(root, profile), 'personal-session.enc')
 }
 
 function personalAccountEndpoint(): string {
@@ -116,7 +114,7 @@ export async function getPersonalAccountDetails(): Promise<{ username: string; d
   if (!safeStorage.isEncryptionAvailable()) return null
 
   try {
-    const token = safeStorage.decryptString(readFileSync(credentialPath(root, profile)))
+    const token = safeStorage.decryptString(readFileSync(personalCredentialPath(root, profile)))
     const account = (await readPersonalAccountData(
       await fetch(`${personalAccountEndpoint()}/api/v1/auth/me`, {
         redirect: 'error',
@@ -178,14 +176,8 @@ export async function changePersonalAccount(
       credential = safeStorage.encryptString(session.accessToken)
     }
 
-    const saveCredential = () => {
-      if (!credential) return
-      const file = credentialPath(root, target)
-      mkdirSync(path.dirname(file), { recursive: true })
-      writeFileSync(file, credential, { mode: 0o600 })
-    }
     if (resolvePersonalProfileLocation(root, previous) === resolvePersonalProfileLocation(root, target)) {
-      saveCredential()
+      if (credential) writePersonalCredential(root, target, credential)
       if (input) {
         writePersonalProfileSelection(root, target)
         void (modelSync?.promise ?? Promise.resolve())
@@ -222,13 +214,7 @@ export async function changePersonalAccount(
           if (!application.isQuitting) stoppedRuntime = false
         }
       },
-      commitSelection: (profile) => {
-        saveCredential()
-        if (profile.kind === 'guest' && previous.kind === 'account') {
-          rmSync(credentialPath(root, previous), { force: true })
-        }
-        writePersonalProfileSelection(root, profile)
-      },
+      commitSelection: (profile) => commitPersonalProfile(root, previous, profile, credential),
       relaunch: () => application.relaunchAfterPersonalProfileSwitch()
     })
     return await coordinator.switchTo(target)

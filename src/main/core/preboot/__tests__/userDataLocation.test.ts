@@ -566,7 +566,8 @@ describe('activatePersonalProfileLocation', () => {
     stubConstants({ isLinux: false, isWin: false, isPortable: false })
     const { mkdirSync } = stubFs()
     vi.doMock('../personalProfileSelection', () => ({
-      readPersonalProfileSelection: () => ({ kind: 'account', serverInstanceId: 'server', userId: '7' })
+      readPersonalProfileSelection: () => ({ kind: 'account', serverInstanceId: 'server', userId: '7' }),
+      recoverPersonalProfileCommit: vi.fn()
     }))
     try {
       const { activatePersonalProfileLocation, getPersonalBackupScope } = await import('../userDataLocation')

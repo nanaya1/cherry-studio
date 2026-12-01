@@ -185,6 +185,18 @@ describe('managed file intake publication', () => {
     await intake._doStop()
   })
 
+  it('cancels a partial upload when leaving its data space', async () => {
+    Object.assign(application.get('FileManager'), { intakes: manager.intakes })
+    const intake = new FileIntakeService()
+    await intake._doInit()
+    const owner = { ownerId: 'phone', quotaKey: 'phone' }
+    await intake.prepare(owner, { uploadId: 'partial', filename: 'a.txt', mediaType: 'text/plain', byteLength: 4 })
+
+    await intake.cancelActiveUploads()
+    await expect(intake.get(owner, 'partial')).rejects.toThrow('not found')
+    await intake._doStop()
+  })
+
   it('rejects corrupt bytes before exposing a FileEntry', async () => {
     const input = await source()
     const reservation = { entryId: input.entryId }

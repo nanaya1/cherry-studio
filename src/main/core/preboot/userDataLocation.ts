@@ -10,7 +10,7 @@ import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import { resolvePersonalProfileLocation } from './personalProfileLocation'
-import { readPersonalProfileSelection } from './personalProfileSelection'
+import { readPersonalProfileSelection, recoverPersonalProfileCommit } from './personalProfileSelection'
 
 const logger = loggerService.withContext('Preboot')
 let personalDataRoot: string | undefined
@@ -126,6 +126,7 @@ export function isUsableDataDir(value: string): boolean {
 export function activatePersonalProfileLocation(): PersonalDataSpace {
   const dataRoot = app.getPath('userData')
   personalDataRoot = dataRoot
+  recoverPersonalProfileCommit(dataRoot, true)
   const profile = readPersonalProfileSelection(dataRoot)
   const location = resolvePersonalProfileLocation(dataRoot, profile)
   const logs = path.join(location, 'SpaceLogs')
