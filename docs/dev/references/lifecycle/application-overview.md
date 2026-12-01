@@ -46,7 +46,7 @@ const dbService = application.get('DbService')
 setupSignalHandlers()                    ← SIGINT/SIGTERM → graceful shutdown
 setupQuitHandlers()                      ← before-quit (preventQuit gate) + will-quit (shutdown)
     │
-    ├── startPhase(Background)           ← fire-and-forget (non-blocking)
+    ├── startPhase(Background)           ← concurrent with foreground startup
     │
     ├── startPhase(BeforeReady)  ─┐
     │                             ├──── run in parallel
@@ -61,7 +61,7 @@ setupQuitHandlers()                      ← before-quit (preventQuit gate) + wi
             └── allReady()               ← notify all services the system is fully ready
 ```
 
-If a `fail-fast` service throws during bootstrap, a dialog is shown offering Exit or Restart.
+If a `fail-fast` service throws during bootstrap, a dialog is shown offering Exit or Restart after the started phases settle. If shutdown begins during startup, teardown waits for the started phases to settle so their services are included in cleanup. The process-level shutdown deadline still applies.
 
 ## Shutdown Flow
 

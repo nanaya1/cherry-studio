@@ -12,11 +12,12 @@ import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
 import { app } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
+import type { PathMap } from '@main/core/paths/pathRegistry'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import { BaseService } from '../../lifecycle/BaseService'
 import { SERVICE_STOP_TIMEOUT_MS, SHUTDOWN_TIMEOUT_MS } from '../../lifecycle/constants'
-import { DependsOn, Injectable } from '../../lifecycle/decorators'
+import { DependsOn, Injectable, ServicePhase } from '../../lifecycle/decorators'
 import { LifecycleManager } from '../../lifecycle/LifecycleManager'
 import { ServiceContainer } from '../../lifecycle/ServiceContainer'
 import { Phase } from '../../lifecycle/types'
@@ -104,6 +105,46 @@ describe('Application shutdown', () => {
 
     await vi.runAllTimersAsync()
   }
+
+  it('waits for an in-flight startup phase before destroying its services', async () => {
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const order: string[] = []
+
+    @Injectable('SlowBackgroundService')
+    @ServicePhase(Phase.Background)
+    class SlowBackgroundService extends BaseService {
+      protected override async onInit() {
+        started.resolve()
+        await finish.promise
+        order.push('ready')
+      }
+      protected override onStop() {
+        order.push('stop')
+      }
+      protected override onDestroy() {
+        order.push('destroy')
+      }
+    }
+
+    const application = Application.getInstance()
+    application['setupSignalHandlers'] = () => {}
+    application.__setPathMapForTesting(Object.freeze({}) as PathMap)
+    application.register(SlowBackgroundService)
+    vi.spyOn(bootConfigService, 'hasLoadError').mockReturnValue(false)
+    Object.assign(app, { whenReady: () => Promise.resolve() })
+
+    const boot = application.bootstrap()
+    await started.promise
+    const shutdown = application.shutdown()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(order).toEqual([])
+
+    finish.resolve()
+    await Promise.all([boot, shutdown])
+    expect(order).toEqual(['ready', 'stop', 'destroy'])
+    expect(application.isReady()).toBe(false)
+  })
 
   it('should not force-exit when a single service times out, and still stop the rest', async () => {
     const stopped: string[] = []

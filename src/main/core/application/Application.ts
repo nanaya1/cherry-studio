@@ -39,6 +39,7 @@ export class Application {
   private container: ServiceContainer
   private lifecycleManager: LifecycleManager
   private isBootstrapped = false
+  private serviceStartup: Promise<void> | undefined
   private isShuttingDown = false
   private _isQuitting = false
   private quitGuardsPending = false
@@ -151,7 +152,7 @@ export class Application {
   /**
    * Bootstrap the application
    * Initializes services in three phases with maximum parallelization:
-   * 1. Background: fire-and-forget, independent services
+   * 1. Background: independent services that run in parallel with foreground startup
    * 2. BeforeReady: services that don't need Electron API (parallel with app.whenReady)
    * 3. WhenReady: services that require Electron API
    *
@@ -197,47 +198,54 @@ export class Application {
       await this.handleBootConfigError()
       // If we reach here, user chose "Continue with Defaults"
     }
+    if (this.isShuttingDown) return
 
     const bootstrapStart = performance.now()
-
+    const startup = this.startServices()
+    this.serviceStartup = startup
     try {
-      // 1. Background phase - fire-and-forget, does not block BeforeReady/WhenReady
-      const backgroundPromise = this.lifecycleManager.startPhase(Phase.Background)
-
-      // 2. BeforeReady phase and app.whenReady() in parallel
-      await Promise.all([this.lifecycleManager.startPhase(Phase.BeforeReady), app.whenReady()])
-
-      // Setup Electron event handlers after app is ready
-      this.setupElectronHandlers()
-
-      // 3. WhenReady phase - services requiring Electron API
-      await this.lifecycleManager.startPhase(Phase.WhenReady)
-
-      this.isBootstrapped = true
-
-      // 4. Wait for Background to finish, then notify all services.
-      // ServiceInitError = fail-fast service failure → must propagate to
-      // handleFatalServiceError() via the outer catch block.
-      // Non-ServiceInitError = graceful/unexpected failure in a background
-      // service — log and continue, as background services are non-critical.
-      await backgroundPromise.catch((err) => {
-        if (err instanceof ServiceInitError) {
-          throw err
-        }
-        logger.error('Background phase failed:', err)
-      })
-      this.lifecycleManager.allReady()
+      await startup
     } catch (error) {
+      if (this.isShuttingDown) return
       if (error instanceof ServiceInitError) {
         await this.handleFatalServiceError(error)
         return
       }
       throw error
+    } finally {
+      this.serviceStartup = undefined
     }
+    if (this.isShuttingDown) return
 
+    this.isBootstrapped = true
+    this.lifecycleManager.allReady()
     const totalDuration = performance.now() - bootstrapStart
     logger.info(`Bootstrap complete (${totalDuration.toFixed(3)}ms)`)
     logger.debug(`\n${this.lifecycleManager.getBootstrapSummary(totalDuration, regSummary.excluded)}`)
+  }
+
+  private async startServices(): Promise<void> {
+    const background = this.lifecycleManager.startPhase(Phase.Background)
+    const foreground = async () => {
+      const [beforeReady, electronReady] = await Promise.allSettled([
+        this.lifecycleManager.startPhase(Phase.BeforeReady),
+        app.whenReady()
+      ])
+      if (beforeReady.status === 'rejected') throw beforeReady.reason
+      if (electronReady.status === 'rejected') throw electronReady.reason
+      if (this.isShuttingDown) return
+
+      this.setupElectronHandlers()
+      await this.lifecycleManager.startPhase(Phase.WhenReady)
+    }
+
+    // Teardown requires every started phase to finish recording its services.
+    const [foregroundResult, backgroundResult] = await Promise.allSettled([foreground(), background])
+    if (foregroundResult.status === 'rejected') throw foregroundResult.reason
+    if (backgroundResult.status === 'rejected') {
+      if (backgroundResult.reason instanceof ServiceInitError) throw backgroundResult.reason
+      logger.error('Background phase failed:', backgroundResult.reason)
+    }
   }
 
   /**
@@ -280,6 +288,10 @@ export class Application {
     logger.info('Shutting down...')
 
     const start = performance.now()
+
+    await this.serviceStartup?.catch(() => {
+      // Even failed phases can own resources that the teardown passes release.
+    })
 
     // Flush boot config first (save pending debounced writes)
     try {
