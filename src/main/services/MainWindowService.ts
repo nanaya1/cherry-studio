@@ -3,7 +3,7 @@ import path from 'path'
 
 import { optimizer } from '@electron-toolkit/utils'
 import type { BrowserWindow } from 'electron'
-import { app, dialog, nativeImage, nativeTheme, session, shell } from 'electron'
+import { app, dialog, nativeImage, nativeTheme, shell } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
@@ -11,6 +11,7 @@ import { installDevtoolsExtensions } from '@main/core/devtools'
 import { BaseService, Emitter, type Event, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isLinux, isLinuxWayland, isMac, isWin } from '@main/core/platform'
 import { isAppRendererUrl } from '@main/core/security/validateSender'
+import { getDataSpaceSession, getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { getTitleBarOverlay, syncTitleBarOverlayWithTheme } from '@main/core/window/titleBarOverlay'
 import { WindowType } from '@main/core/window/types'
 import { isMiniAppPartition } from '@main/features/miniApp/runtime/partition'
@@ -322,9 +323,9 @@ export class MainWindowService extends BaseService {
       try {
         const enabled = preferenceService.get('app.spell_check.enabled')
         const languages = preferenceService.get('app.spell_check.languages')
-        session.defaultSession.setSpellCheckerEnabled(enabled)
+        getDataSpaceSession().setSpellCheckerEnabled(enabled)
         if (enabled && languages.length > 0) {
-          session.defaultSession.setSpellCheckerLanguages(languages)
+          getDataSpaceSession().setSpellCheckerLanguages(languages)
         }
       } catch (error) {
         logger.error('Failed to apply spell check settings:', error as Error)
@@ -410,7 +411,7 @@ export class MainWindowService extends BaseService {
     clearPolicy?: () => void,
     allowDownloads = false
   ) {
-    const restrictedSession = session.fromPartition(partition)
+    const restrictedSession = getDataSpaceSession(partition)
     const handleWillDownload = (event: Electron.Event) => event.preventDefault()
     const userAgent = restrictedSession
       .getUserAgent()
@@ -460,10 +461,10 @@ export class MainWindowService extends BaseService {
   }
 
   private setupWebviewSecurityProfiles(mainWindow: BrowserWindow) {
-    const previewSession = session.fromPartition(HTML_ARTIFACT_PREVIEW_PARTITION)
-    const agentBrowserSession = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
-    const agentDevSession = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentDevPreview))
-    const agentArtifactSession = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentHtmlArtifact))
+    const previewSession = getDataSpaceSession(HTML_ARTIFACT_PREVIEW_PARTITION)
+    const agentBrowserSession = getDataSpaceSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
+    const agentDevSession = getDataSpaceSession(getWebviewPartition(WebviewSecurityProfile.AgentDevPreview))
+    const agentArtifactSession = getDataSpaceSession(getWebviewPartition(WebviewSecurityProfile.AgentHtmlArtifact))
 
     mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
       const securityProfile = getWebviewSecurityProfile(params.partition ?? '')
@@ -490,6 +491,9 @@ export class MainWindowService extends BaseService {
         event.preventDefault()
         return
       }
+
+      const scopedSession = getScopedDataSpaceSession(getWebviewPartition(securityProfile))
+      if (scopedSession) webPreferences.session = scopedSession
 
       if (securityProfile === WebviewSecurityProfile.HtmlArtifactPreview) {
         delete webPreferences.preload
@@ -711,11 +715,14 @@ export class MainWindowService extends BaseService {
       const isOAuthPopup = oauthProviderUrls.some(matchesEntry)
 
       if (isOAuthPopup || billingUrls.some(matchesEntry)) {
+        const partition = getWebviewPartition(WebviewSecurityProfile.MiniApp)
+        const scopedSession = getScopedDataSpaceSession(partition)
         return {
           action: 'allow',
           overrideBrowserWindowOptions: {
             webPreferences: {
-              partition: getWebviewPartition(WebviewSecurityProfile.MiniApp),
+              partition,
+              ...(scopedSession ? { session: scopedSession } : {}),
               // Electron 45 needs the opener's sandbox mode to preserve postMessage callbacks.
               sandbox: !isOAuthPopup,
               nodeIntegration: false,

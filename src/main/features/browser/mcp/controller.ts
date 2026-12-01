@@ -5,6 +5,7 @@ import { app, BrowserView, type BrowserWindow, nativeTheme } from 'electron'
 
 import { application } from '@application'
 import { isLinux, isMac, isWin } from '@main/core/platform'
+import { getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { syncTitleBarOverlayWithTheme } from '@main/core/window/titleBarOverlay'
 import { WindowType } from '@main/core/window/types'
 import { sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
@@ -473,6 +474,7 @@ export class CdpBrowserController extends BrowserPageController {
     const privateMode = windowInfo.privateMode
     const tabId = randomUUID()
     const partition = this.getPartition(privateMode)
+    const scopedSession = getScopedDataSpaceSession(partition)
 
     const view = new BrowserView({
       webPreferences: {
@@ -483,7 +485,8 @@ export class CdpBrowserController extends BrowserPageController {
         backgroundThrottling: false,
         autoplayPolicy: 'user-gesture-required',
         enableBlinkFeatures: 'WebMCP',
-        partition
+        partition,
+        ...(scopedSession ? { session: scopedSession } : {})
       }
     })
 

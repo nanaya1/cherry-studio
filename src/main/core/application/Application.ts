@@ -17,6 +17,7 @@ import {
 import { buildPathRegistry, type PathKey, type PathMap, shouldAutoEnsure } from '@main/core/paths/pathRegistry'
 import { isDev, isLinux, isMac, isPortable, isWin } from '@main/core/platform'
 import { beginDataSpaceSenders, closeDataSpaceSenders } from '@main/core/security/dataSpaceSenders'
+import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import type { ServiceRegistry } from './serviceRegistry'
@@ -285,6 +286,7 @@ export class Application {
     const nextPaths = buildPathRegistry({ root, kind })
     this.lifecycleManager.prepareNextActivation()
     this.canActivateDataSpace = false
+    selectDataSpaceSessions(root, this.pathMap?.['app.session'])
     this.pathMap = nextPaths
     this.ensuredKeys.clear()
     this.isBootstrapped = false

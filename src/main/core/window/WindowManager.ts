@@ -19,6 +19,7 @@ import {
 import { isDev, isMac } from '@main/core/platform'
 import { registerDataSpaceSender } from '@main/core/security/dataSpaceSenders'
 import { applyWindowBehavior, BehaviorController } from '@main/core/window/behavior'
+import { getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { applyWindowQuirks } from '@main/core/window/quirks'
 import type { WindowType } from '@main/core/window/types'
 import {
@@ -1395,12 +1396,16 @@ export class WindowManager extends BaseService {
     const preloadPath = preloadName ? join(__dirname, '../preload/', preloadName) : undefined
 
     // 1. Create BrowserWindow
+    const scopedSession = config.webPreferences?.session
+      ? undefined
+      : getScopedDataSpaceSession(config.webPreferences?.partition)
     const window = new BrowserWindow({
       ...config,
       show: showMode === 'immediate',
       webPreferences: {
         ...(preloadPath ? { preload: preloadPath } : {}),
-        ...config.webPreferences
+        ...config.webPreferences,
+        ...(scopedSession ? { session: scopedSession } : {})
       }
     })
     registerDataSpaceSender(window.webContents)

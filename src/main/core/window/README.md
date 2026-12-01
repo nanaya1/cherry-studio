@@ -2,6 +2,8 @@
 
 Lifecycle-managed service for creating, tracking, and reusing application windows. Provides three lifecycle modes (default / singleton / pooled), inter-service events, IPC broadcast, and elastic pool reuse.
 
+The data-space activation path selects a Chromium session root before recreating windows. Windows and supported WebViews use explicit sessions for a new space. Returning to the startup space reuses Electron’s original sessions for those paths.
+
 **For the full guide, see [docs/dev/references/window-manager/](../../../../docs/dev/references/window-manager/).**
 
 Quick jumps:

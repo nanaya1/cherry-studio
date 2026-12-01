@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url'
 import { createMockApplication } from '@test-mocks/main/application'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
+
 // Hoisted state lets individual tests mutate platform flags / preferences without
 // re-mocking modules. The mock factories below read these via getters, preserving
 // live-binding semantics so each test sees the current value.
@@ -170,7 +172,11 @@ vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: vi.fn() },
   nativeImage: { createFromPath: vi.fn(() => ({})) },
   nativeTheme: { shouldUseDarkColors: false },
-  session: { fromPartition: sessionFromPartitionMock, defaultSession: defaultSessionMock },
+  session: {
+    fromPartition: sessionFromPartitionMock,
+    defaultSession: defaultSessionMock,
+    fromPath: vi.fn((storagePath) => ({ storagePath }))
+  },
   shell: { openExternal: vi.fn(), openPath: vi.fn() }
 }))
 
@@ -593,7 +599,9 @@ describe('MainWindowService', () => {
       created({ type: WindowType.Main, window: win })
       const popup = win.webContents.setWindowOpenHandler.mock.calls.at(-1)![0]
       expect(popup({ url: 'https://api.xuelanglm.com/oauth2/auth?client_id=x' })).toEqual({ action: 'deny' })
-      expect(shell.openExternal).toHaveBeenCalledWith('https://api.xuelanglm.com/oauth2/auth?client_id=x')
+      expect(vi.mocked(shell.openExternal).mock.calls.map(([url]) => url)).toEqual([
+        'https://api.xuelanglm.com/oauth2/auth?client_id=x'
+      ])
     })
 
     it('opens an encoded shared-browser route when enabled, even with Agent control off', async () => {
@@ -701,6 +709,27 @@ describe('MainWindowService', () => {
   })
 
   describe('WebView security profiles', () => {
+    it('attaches the Agent Browser guest to the active account session', () => {
+      const guestRoot = path.resolve('guest')
+      const accountRoot = path.join(guestRoot, 'PersonalProfiles', 'account')
+      selectDataSpaceSessions(accountRoot, guestRoot)
+      try {
+        ;(svc as any).setupWebviewSecurityProfiles(win)
+        const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
+        if (!listener) throw new Error('will-attach-webview listener was not registered')
+        const event = { preventDefault: vi.fn() }
+        const webPreferences: Electron.WebPreferences = {}
+        listener(event, webPreferences, {
+          partition: getWebviewPartition(WebviewSecurityProfile.AgentBrowser),
+          src: 'about:blank'
+        })
+        expect(event.preventDefault).not.toHaveBeenCalled()
+        expect(webPreferences.session?.storagePath).toBe(path.join(accountRoot, 'Partitions', 'agent-browser'))
+      } finally {
+        selectDataSpaceSessions(guestRoot)
+      }
+    })
+
     it('locks interactive previews to an isolated sandbox without a preload', () => {
       ;(svc as any).setupWebviewSecurityProfiles(win)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
