@@ -8,10 +8,10 @@ import {
   DeleteModelsQuerySchema,
   MODELS_BATCH_MAX_ITEMS,
   MODELS_DELETE_MAX_IDS,
-  type UpdateModelDto,
   UpdateModelSchema
 } from '@shared/data/api/schemas/models'
 import { XUELANG_PROVIDER_ID } from '@shared/data/presets/xuelang'
+import type { ModelCapability } from '@shared/data/types/model'
 
 import { mockMainLoggerService } from '../../../../../../tests/__mocks__/MainLoggerService'
 
@@ -92,7 +92,7 @@ describe('企业内置模型', () => {
   })
 
   it('允许对已授权模型开关函数调用，保护其他能力', async () => {
-    const patch = { capabilities: ['reasoning', 'function-call'] } satisfies UpdateModelDto
+    const patch: { capabilities: ModelCapability[] } = { capabilities: ['reasoning', 'function-call'] }
     listMock.mockReturnValue([{ id: params.uniqueModelId, isDeprecated: false, capabilities: ['reasoning'] }])
     updateMock.mockReturnValueOnce({ id: params.uniqueModelId, ...patch })
     await expect(modelHandlers['/models/:uniqueModelId*'].PATCH({ params, body: patch })).resolves.toMatchObject(patch)

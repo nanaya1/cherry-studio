@@ -612,8 +612,8 @@ customizations:
   - id: oauth-branding
     title: MEA OAuth callback and repository identity
     owner: main
-    # behavior: Keep the meacowork:// OAuth callback and DCR client_uri pointing to https://github.com/nanaya1/cherry-studio.
-    behavior: Keep the meacowork-enterprise:// OAuth callback and DCR client_uri pointing to https://github.com/nanaya1/cherry-studio.
+    # behavior: Keep the meacowork:// OAuth callback and DCR client_uri pointing to https://github.com/nanaya1/mea-cowork.
+    behavior: Keep the meacowork-enterprise:// OAuth callback and DCR client_uri pointing to https://github.com/nanaya1/mea-cowork.
     touchpoints:
       - src/main/services/oauth/CherryInOAuthConfig.ts
       - src/main/ai/mcp/oauth/provider.ts

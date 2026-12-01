@@ -26,7 +26,7 @@ import { POPUP_EXIT_MS } from '@renderer/services/popup'
 // import { openExternalWebsite } from '@renderer/services/website'
 
 // export const FEEDBACK_GITHUB_URL = 'https://github.com/CherryHQ/cherry-studio/issues/new/choose'
-export const FEEDBACK_GITHUB_URL = 'https://github.com/nanaya1/cherry-studio/issues/new/choose'
+export const FEEDBACK_GITHUB_URL = 'https://github.com/nanaya1/mea-cowork/issues/new/choose'
 
 const logger = loggerService.withContext('FeedbackDialog')
 

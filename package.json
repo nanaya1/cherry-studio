@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "A powerful AI assistant for producer.",
-  "homepage": "https://github.com/nanaya1/cherry-studio",
+  "homepage": "https://github.com/nanaya1/mea-cowork",
   "author": "MEA Cowork",
   "main": "./out/main/main.js",
   "scripts": {
