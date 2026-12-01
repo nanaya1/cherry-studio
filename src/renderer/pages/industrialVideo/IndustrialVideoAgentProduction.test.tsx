@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type * as Ui from '@cherrystudio/ui'
 import { useToolResultAttachments } from '@renderer/components/chat/messages/tools/shared/ToolDisplayNames'
 import { ipcApi } from '@renderer/ipc'
+import type { InputFilePreview } from '@renderer/types/inputFilePreview'
 
 import IndustrialVideoAgentProduction from './IndustrialVideoAgentProduction'
 import {
@@ -38,8 +39,22 @@ const { openArtifactFile } = vi.hoisted(() => ({
   openArtifactFile: vi.fn<(path: string) => Promise<void>>().mockResolvedValue(undefined)
 }))
 vi.mock('@renderer/components/chat/messages/frame/MessageAttachments', () => ({
-  default: ({ handle, name }: { handle: { path: string }; name: string }) => (
-    <button type="button" aria-label={name} title={handle.path} onClick={() => openArtifactFile(handle.path)}>
+  default: ({
+    handle,
+    inputFilePreview,
+    name
+  }: {
+    handle: { path: string }
+    inputFilePreview?: InputFilePreview
+    name: string
+  }) => (
+    <button
+      type="button"
+      aria-label={name}
+      title={handle.path}
+      onClick={() => {
+        if (inputFilePreview) void openArtifactFile(inputFilePreview.previewPath)
+      }}>
       {name}
     </button>
   )
@@ -150,7 +165,7 @@ it.each([false, true])('本次生成完成后自动下载，在消息展示文�
   ).toHaveLength(1)
 })
 
-it('生成完成后保留成片进度，下载校验完成后再切换成片', async () => {
+it('成片下载并校验完成后清除制作进度', async () => {
   let resolveDownload!: (value: { filePath: string }) => void
   vi.mocked(ipcApi.request).mockImplementation(async (channel) => {
     if (channel === 'industrial_video.download_artifact') {
@@ -365,6 +380,36 @@ it('历史工作台消息卸载后仍保留当前 run 的右上角入口', async
   )
 
   expect(screen.getByText('右上角工作台：r')).toBeInTheDocument()
+})
+
+it('重新打开已完成任务时，仅凭任务记录恢复工作台入口', async () => {
+  const sessionId = 'completed-workbench-history'
+  function WorkbenchShortcutProbe() {
+    const availableRun = useIndustrialVideoWorkbenchAvailability(sessionId)
+    return availableRun ? <p>右上角工作台：{availableRun}</p> : null
+  }
+  const content = (
+    <IndustrialVideoAgentProduction sessionId={sessionId}>
+      <WorkbenchShortcutProbe />
+    </IndustrialVideoAgentProduction>
+  )
+  const planning = production('planning')
+  vi.mocked(useIndustrialVideoProduction).mockReturnValue({
+    ...planning,
+    record: { ...planning.record!, sessionId }
+  })
+  const view = render(content)
+  expect(screen.queryByText('右上角工作台：r')).not.toBeInTheDocument()
+  view.unmount()
+
+  const completed = production('done')
+  vi.mocked(useIndustrialVideoProduction).mockReturnValue({
+    ...completed,
+    record: { ...completed.record!, sessionId }
+  })
+  render(content)
+  expect(await screen.findByText('右上角工作台：r')).toBeInTheDocument()
+  expect(ipcApi.request).not.toHaveBeenCalledWith('industrial_video.workbench_open', expect.anything())
 })
 
 // 终态（canceled/cancelled/取消待核实）统一由共享进度快照承载：说明（动画停止=stopped）保留，消息流同步提示；不触发下载。
@@ -780,8 +825,7 @@ it('replaces loading with online preview and downloads only when requested', asy
 })
 */
 
-// 新行为：成片完成后自动下载并复用文件预览，消息内按钮点击打开文件并收起成片区域。
-it('点击消息内成片文件后打开文件并收起成片区域', async () => {
+it('点击消息内成片卡片可打开通用文件预览', async () => {
   const onPreviewOpenChange = vi.fn()
   vi.mocked(useIndustrialVideoProduction).mockReturnValue(production('done', { final: 'output/final.mp4' }))
   const { rerender } = render(

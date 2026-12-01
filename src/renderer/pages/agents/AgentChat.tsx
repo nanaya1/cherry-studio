@@ -808,6 +808,7 @@ function AgentChatLayout({
       onFileNavigationRequestChange={onFileNavigationRequestChange}
       userOpenIntentSeq={rightPanelUserOpenIntentSeq}
       sessionId={sessionSnapshot?.id}
+      industrialVideo={sessionSnapshot?.featureKind === 'industrial-video'}
       sessionName={sessionSnapshot?.name}
       traceId={sessionSnapshot?.traceId ?? undefined}
       agentId={sessionSnapshot?.agentId ?? undefined}

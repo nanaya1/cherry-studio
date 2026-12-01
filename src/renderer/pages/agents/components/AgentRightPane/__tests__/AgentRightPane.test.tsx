@@ -25,6 +25,10 @@ import type * as CommandComponents from '@renderer/components/command'
 import { useOptionalFilePreviewNavigation } from '@renderer/components/FilePreview/useFilePreviewNavigation'
 import type { WebviewAnnotationSavedPayload } from '@renderer/components/WebviewAnnotationControls'
 import type * as RendererIpc from '@renderer/ipc'
+import {
+  publishIndustrialVideoProgress,
+  publishIndustrialVideoWorkbenchAvailability
+} from '@renderer/pages/industrialVideo/industrialVideoProgressStore'
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import type { FileLocation } from '@renderer/types/fileLocation'
 import type { AgentSessionBackgroundTask } from '@shared/ai/agentSessionBackgroundTasks'
@@ -781,6 +785,67 @@ describe('AgentRightPane', () => {
       hasLoaded: fileTreeModelState.hasLoaded,
       nodeById: fileTreeModelState.nodeById
     }))
+  })
+
+  it('switches between workbench and progress, then removes the progress shortcut when the job finishes', async () => {
+    const sessionId = 'industrial-switch'
+    const workbenchUrl = 'https://video.example.test/workbench/r1'
+    ipcRequestMock.mockImplementation(async (route: string) => {
+      if (route === 'industrial_video.workbench_open') return { run: 'r1', workbench_url: workbenchUrl }
+      return null
+    })
+    const content = (
+      <>
+        <AgentRightPane.Shortcuts />
+        <AgentRightPane.Viewport />
+      </>
+    )
+    const { rerender } = render(
+      <TestAgentRightPane industrialVideo sessionId={sessionId} messages={[]} partsByMessageId={{}}>
+        {content}
+      </TestAgentRightPane>
+    )
+    act(() => publishIndustrialVideoWorkbenchAvailability(sessionId, 'r1'))
+    const workbench = screen.getByRole('button', { name: 'industrial_video.workbench.label' })
+    expect(ipcRequestMock).not.toHaveBeenCalledWith('industrial_video.workbench_open', expect.anything())
+    fireEvent.click(workbench)
+    const guest = await screen.findByTestId('industrial-video-workbench-guest')
+    expect(guest).toHaveAttribute('src', workbenchUrl)
+    expect(ipcRequestMock).toHaveBeenCalledWith('industrial_video.workbench_open', { sessionId, run: 'r1' })
+
+    const failLoad = (isMainFrame: boolean, errorCode: number, errorDescription: string) =>
+      fireEvent(guest, Object.assign(new Event('did-fail-load'), { isMainFrame, errorCode, errorDescription }))
+    failLoad(false, -102, 'ERR_CONNECTION_REFUSED')
+    failLoad(true, -3, 'ERR_ABORTED')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    failLoad(true, -102, 'ERR_CONNECTION_REFUSED')
+    expect(screen.getByRole('alert')).toHaveTextContent('ERR_CONNECTION_REFUSED (-102)')
+    fireEvent(guest, new Event('did-finish-load'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    act(() =>
+      publishIndustrialVideoProgress(sessionId, {
+        identity: 'r1:j1',
+        progress: { label: 'Rendering', stageLabel: 'Scenes', total: 8, done: 3 }
+      })
+    )
+    expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '3')
+    fireEvent.click(workbench)
+    expect(screen.getByTestId('industrial-video-workbench-guest')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'industrial_video.workbench.progress' }))
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3')
+
+    act(() => publishIndustrialVideoProgress(sessionId, null))
+    expect(screen.queryByRole('button', { name: 'industrial_video.workbench.progress' })).not.toBeInTheDocument()
+    expect(workbench).toBeVisible()
+
+    rerender(
+      <TestAgentRightPane sessionId="ordinary" messages={[]} partsByMessageId={{}}>
+        {content}
+      </TestAgentRightPane>
+    )
+    expect(screen.queryByRole('button', { name: 'industrial_video.workbench.label' })).not.toBeInTheDocument()
+    publishIndustrialVideoWorkbenchAvailability(sessionId, null)
   })
 
   it('navigates repeatedly within one file and clears locations for a plain open', async () => {

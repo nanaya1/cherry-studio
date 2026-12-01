@@ -35,7 +35,7 @@ export default function IndustrialVideoSessionSurface({
     />
   )
   return (
-    <IndustrialVideoTaskSurface sessionId={session.id} renderSidePanel preview={review}>
+    <IndustrialVideoTaskSurface sessionId={session.id} preview={review}>
       <ToolDisplayNamesContext value={INDUSTRIAL_VIDEO_TOOL_DISPLAY_NAMES}>
         <IndustrialVideoReviewFilesProvider workspace={session.workspace.path}>
           {children(review)}

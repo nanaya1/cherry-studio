@@ -26,6 +26,7 @@ export default function IndustrialVideoWorkbenchGuest({
   const { t } = useTranslation()
   const [webview, setWebview] = useState<WebviewTag | null>(null)
   const [bridge, setBridge] = useState<IndustrialVideoWorkbenchBridge>()
+  const [loadError, setLoadError] = useState('')
 
   useIpcOn('industrial_video.workbench_dirty_query', (query) => {
     if (!bridge || query.sessionId !== sessionId || query.run !== run) return
@@ -93,13 +94,25 @@ export default function IndustrialVideoWorkbenchGuest({
   }, [webview, sessionId, run])
 
   return (
-    <WebviewHost
-      id={`industrial-video-workbench:${sessionId}`}
-      src={url}
-      partition={`industrial-video-workbench:${sessionId}:${run}`}
-      ariaLabel={t('industrial_video.workbench.embedded_label')}
-      className="h-full w-full"
-      onWebviewChange={setWebview}
-    />
+    <>
+      {loadError && (
+        <p role="alert" className="p-4 text-error">
+          {loadError}
+        </p>
+      )}
+      <WebviewHost
+        id={`industrial-video-workbench:${sessionId}`}
+        src={url}
+        partition={`industrial-video-workbench:${sessionId}:${run}`}
+        ariaLabel={t('industrial_video.workbench.embedded_label')}
+        testId="industrial-video-workbench-guest"
+        className={loadError ? 'hidden' : 'h-full w-full'}
+        onWebviewChange={setWebview}
+        onDidFailLoad={({ isMainFrame, errorCode, errorDescription }) => {
+          if (isMainFrame && errorCode !== -3) setLoadError(`${errorDescription} (${errorCode})`)
+        }}
+        onDidFinishLoad={() => setLoadError('')}
+      />
+    </>
   )
 }

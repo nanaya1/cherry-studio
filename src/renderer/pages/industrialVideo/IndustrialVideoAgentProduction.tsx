@@ -22,6 +22,7 @@ import {
   openIndustrialVideoWorkbench,
   publishIndustrialVideoWorkbenchAvailability,
   publishIndustrialVideoProgress,
+  registerIndustrialVideoWorkbenchAvailability,
   useIndustrialVideoWorkbench
 } from './industrialVideoProgressStore'
 import IndustrialVideoWorkbenchGuest from './IndustrialVideoWorkbenchGuest'
@@ -104,6 +105,17 @@ export default function IndustrialVideoAgentProduction({
   const run = record?.run
   const state = record?.state ?? ''
   const jobId = record?.jobId
+  const workbenchReady =
+    Boolean(run) &&
+    record?.sessionId === sessionId &&
+    (['storyboard_submitted', 'confirming', 'generating', 'assembling', 'done'].includes(state) ||
+      record.rounds.some(
+        (round) => round.run === run && round.state === 'storyboard_submitted' && round.outcome === 'ok'
+      ))
+  useEffect(() => {
+    if (!run || !workbenchReady) return undefined
+    return registerIndustrialVideoWorkbenchAvailability(sessionId, run)
+  }, [run, sessionId, workbenchReady])
   const deliveries = record?.deliveries ?? (record?.delivery ? [record.delivery] : [])
   const currentDelivery = deliveries.find((delivery) => delivery.run === run && delivery.jobId === jobId)
   const progress = (!job?.run || job.run === run ? job?.progress : undefined) as Record<string, unknown> | undefined
@@ -372,7 +384,9 @@ export default function IndustrialVideoAgentProduction({
   }, [renderSidePanel, visible, generating, workbenchUrl, open, setOpen, terminal, submissionUnconfirmed])
 
   const renderArtifact = (delivery = currentDelivery) => {
-    const path = delivery?.localPath ? normalizeFilePreviewPath(delivery.localPath) : downloaded?.path
+    const localPath = delivery?.localPath ? normalizeFilePreviewPath(delivery.localPath) : downloaded?.path
+    const path = localPath ? AbsoluteFilePathSchema.parse(localPath) : undefined
+    const fileName = path?.split(/[/\\\\]/).at(-1) ?? ''
     return (
       <section aria-label="成片文件" className="text-sm">
         {!path && <p>{summary}</p>}
@@ -380,8 +394,9 @@ export default function IndustrialVideoAgentProduction({
         {!path && finished && finalPath && !downloaded?.error && <p role="status">正在自动下载成片…</p>}
         {path && (
           <MessageAttachments
-            handle={createFilePathHandle(AbsoluteFilePathSchema.parse(path))}
-            name={path.split(/[/\\\\]/).at(-1) ?? path}
+            handle={createFilePathHandle(path)}
+            inputFilePreview={{ displayName: fileName, previewPath: path, mediaType: 'video/mp4' }}
+            name={fileName}
             ext=".mp4"
             createdAt={new Date(record?.updatedAt ?? Date.now()).toISOString()}
           />

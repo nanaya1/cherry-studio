@@ -106,33 +106,6 @@ export function openIndustrialVideoReviewDocument(
   listeners.forEach((listener) => listener())
 }
 
-// const finals = new Map<string, { run: string; path: string }>()
-const finals = new Map<string, { run: string; path: string; restoreOnly?: boolean }>()
-
-export function openIndustrialVideoFinal(sessionId: string, run: string, path: string, restoreOnly = false): void {
-  if (workbenches.get(sessionId)?.run !== run) workbenches.delete(sessionId)
-  const current = finals.get(sessionId)
-  if (restoreOnly && current?.run === run && current.path === path) return
-  // finals.set(sessionId, { run, path })
-  finals.set(sessionId, { run, path, restoreOnly })
-  listeners.forEach((listener) => listener())
-}
-
-export function useIndustrialVideoFinal(sessionId: string | undefined) {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => {
-      if (!sessionId) return null
-      const final = finals.get(sessionId)
-      const workbench = workbenches.get(sessionId)
-      return final && (!workbench || workbench.run === final.run) ? final : null
-    }
-  )
-}
-
 export function useIndustrialVideoWorkbench(sessionId: string | undefined) {
   return useSyncExternalStore(
     (listener) => {
@@ -182,5 +155,15 @@ export function useIndustrialVideoProgressSnapshot(
       return () => listeners.delete(listener)
     },
     () => getIndustrialVideoProgressSnapshot(sessionId)
+  )
+}
+
+export function useIndustrialVideoProgressIdentity(sessionId?: string): string | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => getIndustrialVideoProgressSnapshot(sessionId)?.identity
   )
 }

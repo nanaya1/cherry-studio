@@ -1,5 +1,4 @@
-import { ArrowLeft, Bot, FolderOpen, GitBranch, Waypoints } from 'lucide-react'
-import { Globe } from 'lucide-react'
+import { ArrowLeft, Bot, Clapperboard, FolderOpen, GitBranch, Globe, LoaderCircle, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import {
   createContext,
@@ -83,6 +82,13 @@ import { useDirectoryTree } from '@renderer/hooks/useDirectoryTree'
 import { type FileEditSession, useFileEditSession } from '@renderer/hooks/useFileEditSession'
 import { useToolResult } from '@renderer/hooks/useToolResult'
 import { ipcApi, useIpcOn } from '@renderer/ipc'
+import {
+  openIndustrialVideoWorkbench,
+  useIndustrialVideoProgressIdentity,
+  useIndustrialVideoProgressSnapshot,
+  useIndustrialVideoWorkbench,
+  useIndustrialVideoWorkbenchAvailability
+} from '@renderer/pages/industrialVideo/industrialVideoProgressStore'
 import { agentBrowserRuntimeService } from '@renderer/services/AgentBrowserRuntimeService'
 import { EVENT_NAMES, EventEmitter } from '@renderer/services/EventService'
 import { toast } from '@renderer/services/toast'
@@ -135,7 +141,15 @@ import { useAgentSessionDetails } from './useAgentSessionDetails'
 
 const FLOW_TAB_PREFIX = 'flow:'
 const FILES_PANE_ID = 'files'
+const INDUSTRIAL_VIDEO_WORKBENCH_PANE_ID = 'industrial-video-workbench'
+const INDUSTRIAL_VIDEO_PROGRESS_PANE_ID = 'industrial-video-progress'
 const FALLBACK_TIMESTAMP = '1970-01-01T00:00:00.000Z'
+const IndustrialVideoWorkbenchGuest = lazy(
+  () => import('@renderer/pages/industrialVideo/IndustrialVideoWorkbenchGuest')
+)
+const IndustrialVideoGenerationLoading = lazy(
+  () => import('@renderer/pages/industrialVideo/IndustrialVideoGenerationLoading')
+)
 
 /** HTML artifacts open in the browser pane instead of the file preview. */
 function toBrowsableHtmlUrl(filePath: string): string | null {
@@ -288,6 +302,14 @@ interface AgentRightPanelScope {
   flowTab: AgentFlowTab | null
   previousFlowTab: AgentFlowTab | null
   goBackFlow: () => void
+  industrialVideo: {
+    sessionId?: string
+    workbenchRun: string | null
+    hasWorkbench: boolean
+    hasProgress: boolean
+    workbenchTitle: string
+    progressTitle: string
+  }
   meta: AgentRightPaneMeta
   resourcePane: ResourcePaneConfig | null
   traceTitle: string
@@ -297,6 +319,7 @@ type AgentConversationState = 'pending' | 'ready' | 'unavailable'
 
 interface AgentRightPaneScopeProps extends Omit<AgentRightPaneMeta, 'conversationState'> {
   children: ReactNode
+  industrialVideo?: boolean
   conversationState?: AgentConversationState
   /** Controls effective presentation without clearing panel intent. */
   present?: boolean
@@ -604,6 +627,7 @@ function AgentRightPaneStateProvider({
   messages,
   partsByMessageId,
   sessionId,
+  industrialVideo = false,
   sessionName,
   traceId,
   agentId,
@@ -989,6 +1013,12 @@ function AgentRightPaneStateProvider({
       workspaceType
     ]
   )
+  const industrialVideoSessionId = industrialVideo ? sessionId : undefined
+  const industrialWorkbench = useIndustrialVideoWorkbench(industrialVideoSessionId)
+  const industrialWorkbenchRun = useIndustrialVideoWorkbenchAvailability(industrialVideoSessionId)
+  const industrialProgressIdentity = useIndustrialVideoProgressIdentity(industrialVideoSessionId)
+  const hasIndustrialWorkbench = Boolean(industrialWorkbench || industrialWorkbenchRun)
+  const hasIndustrialProgress = Boolean(industrialProgressIdentity)
   const scope = useMemo<AgentRightPanelScope>(
     () => ({
       browserTitle: t('agent.right_pane.tabs.browser'),
@@ -999,6 +1029,14 @@ function AgentRightPaneStateProvider({
       flowTab,
       previousFlowTab,
       goBackFlow,
+      industrialVideo: {
+        sessionId: industrialVideoSessionId,
+        workbenchRun: industrialWorkbenchRun,
+        hasWorkbench: hasIndustrialWorkbench,
+        hasProgress: hasIndustrialProgress,
+        workbenchTitle: t('industrial_video.workbench.label'),
+        progressTitle: t('industrial_video.workbench.progress')
+      },
       meta,
       resourcePane,
       traceTitle: t('trace.label')
@@ -1008,6 +1046,10 @@ function AgentRightPaneStateProvider({
       flowTab,
       previousFlowTab,
       goBackFlow,
+      industrialVideoSessionId,
+      industrialWorkbenchRun,
+      hasIndustrialWorkbench,
+      hasIndustrialProgress,
       hasSystemWorkspaceEntries,
       meta,
       previewFileSelection,
@@ -1030,6 +1072,13 @@ function AgentRightPaneStateProvider({
               userOpenIntentSeq={userOpenIntentSeq}
               present={present}>
               <ResourcePaneLocateOpener revealRequest={revealRequest} />
+              {industrialVideoSessionId && (
+                <IndustrialVideoPanelOpener
+                  key={industrialVideoSessionId}
+                  workbench={industrialWorkbench}
+                  progressIdentity={industrialProgressIdentity}
+                />
+              )}
               <AgentRightPaneActionsProvider
                 artifactOpenRequestRef={artifactOpenRequestRef}
                 conversationState={conversationState}
@@ -1725,6 +1774,105 @@ function AgentTraceRightPanel({ active, scope }: RightPanelComponentProps<AgentR
   )
 }
 
+function IndustrialVideoPanelOpener({
+  workbench,
+  progressIdentity
+}: {
+  workbench: ReturnType<typeof useIndustrialVideoWorkbench>
+  progressIdentity?: string
+}) {
+  const { requestOpen } = useRightPanelActions()
+  const previous = useRef({ workbench, progressIdentity })
+  useLayoutEffect(() => {
+    const last = previous.current
+    previous.current = { workbench, progressIdentity }
+    if (workbench && workbench !== last.workbench && !workbench.restoreOnly) {
+      requestOpen(INDUSTRIAL_VIDEO_WORKBENCH_PANE_ID, { userInitiated: true })
+    } else if (progressIdentity && progressIdentity !== last.progressIdentity) {
+      requestOpen(INDUSTRIAL_VIDEO_PROGRESS_PANE_ID)
+    }
+  }, [progressIdentity, requestOpen, workbench])
+  return null
+}
+
+function AgentIndustrialVideoWorkbenchPanel({ active, scope }: RightPanelComponentProps<AgentRightPanelScope>) {
+  const { t } = useTranslation()
+  const { sessionId, workbenchRun } = scope.industrialVideo
+  const workbench = useIndustrialVideoWorkbench(sessionId)
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => {
+    if (!active || workbench || !sessionId || !workbenchRun) return
+    let current = true
+    setLoadError('')
+    void ipcApi
+      .request('industrial_video.workbench_open', { sessionId, run: workbenchRun })
+      .then((result) => {
+        if (!current) return
+        const url = new URL(result.workbench_url)
+        if (
+          result.run !== workbenchRun ||
+          !['http:', 'https:'].includes(url.protocol) ||
+          url.username ||
+          url.password
+        ) {
+          throw new Error(t('industrial_video.task.invalid_preview'))
+        }
+        openIndustrialVideoWorkbench(sessionId, workbenchRun, url.href, true)
+      })
+      .catch((error: unknown) => {
+        if (current) setLoadError(error instanceof Error ? error.message : t('industrial_video.task.invalid_preview'))
+      })
+    return () => {
+      current = false
+    }
+  }, [active, sessionId, t, workbench, workbenchRun])
+
+  const loading = <p className="p-4 text-muted-foreground">{t('industrial_video.loading')}</p>
+  if (!workbench || !sessionId) {
+    return loadError ? (
+      <p role="alert" className="p-4 text-error">
+        {loadError}
+      </p>
+    ) : (
+      loading
+    )
+  }
+  if (workbench.document) {
+    return (
+      <section aria-label={t('industrial_video.workbench.client_review')} className="h-full overflow-auto p-4">
+        <h2 className="mb-4 break-words text-base font-medium">{workbench.document.name}</h2>
+        <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-7">{workbench.document.content}</pre>
+      </section>
+    )
+  }
+  return (
+    <Suspense fallback={loading}>
+      <IndustrialVideoWorkbenchGuest
+        key={`${sessionId}:${workbench.run}:${workbench.url}`}
+        sessionId={sessionId}
+        run={workbench.run}
+        url={workbench.url}
+      />
+    </Suspense>
+  )
+}
+
+function AgentIndustrialVideoProgressPanel({ scope }: RightPanelComponentProps<AgentRightPanelScope>) {
+  const { sessionId } = scope.industrialVideo
+  const snapshot = useIndustrialVideoProgressSnapshot(sessionId)
+  if (!sessionId || !snapshot) return null
+  return (
+    <Suspense fallback={null}>
+      <IndustrialVideoGenerationLoading
+        sessionId={sessionId}
+        progress={snapshot.progress}
+        stopped={snapshot.stopped}
+        error={snapshot.error}
+      />
+    </Suspense>
+  )
+}
+
 function resolveAgentFilesReadiness(scope: AgentRightPanelScope): RightPanelReadiness {
   if (scope.meta.conversationState !== 'ready') return scope.meta.conversationState
   if (scope.filePreviewSelection) return 'ready'
@@ -1769,6 +1917,31 @@ const AGENT_BROWSER_PANE_CAPABILITY = {
 const AGENT_RIGHT_PANEL_CAPABILITIES = [
   AGENT_RESOURCE_PANE_CAPABILITY,
   {
+    component: AgentIndustrialVideoWorkbenchPanel,
+    resolve: ({ industrialVideo, meta }) =>
+      industrialVideo.hasWorkbench
+        ? {
+            id: INDUSTRIAL_VIDEO_WORKBENCH_PANE_ID,
+            instanceKey: `session:${industrialVideo.sessionId}:industrial-video-workbench`,
+            title: industrialVideo.workbenchTitle,
+            readiness: meta.conversationState,
+            canMaximize: true
+          }
+        : null
+  },
+  {
+    component: AgentIndustrialVideoProgressPanel,
+    resolve: ({ industrialVideo, meta }) =>
+      industrialVideo.hasProgress
+        ? {
+            id: INDUSTRIAL_VIDEO_PROGRESS_PANE_ID,
+            instanceKey: `session:${industrialVideo.sessionId}:industrial-video-progress`,
+            title: industrialVideo.progressTitle,
+            readiness: meta.conversationState
+          }
+        : null
+  },
+  {
     component: AgentRightPaneFilesPanel,
     resolve: (scope) => ({
       id: FILES_PANE_ID,
@@ -1810,6 +1983,16 @@ const AgentRightPaneShortcuts = memo(function AgentRightPaneShortcuts({
 
   return (
     <>
+      <RightPanelShortcut
+        tab={INDUSTRIAL_VIDEO_WORKBENCH_PANE_ID}
+        label={t('industrial_video.workbench.label')}
+        icon={<Clapperboard className="size-3.5" />}
+      />
+      <RightPanelShortcut
+        tab={INDUSTRIAL_VIDEO_PROGRESS_PANE_ID}
+        label={t('industrial_video.workbench.progress')}
+        icon={<LoaderCircle className="size-3.5" />}
+      />
       <RightPanelShortcut
         tab={FILES_PANE_ID}
         label={t('agent.right_pane.tabs.files')}
