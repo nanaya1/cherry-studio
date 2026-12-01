@@ -161,7 +161,6 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
       )}
       {recheckAvailable && (
         <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-          <p role="status">{t('industrial_video.task.pending')}</p>
           <Button
             className="pointer-events-auto"
             variant="ghost"

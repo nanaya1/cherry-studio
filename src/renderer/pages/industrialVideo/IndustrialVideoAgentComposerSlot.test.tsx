@@ -176,6 +176,7 @@ describe('industrial video server execution guard', () => {
     }
     const { rerender } = render(<IndustrialVideoAgentComposerSlot {...baseProps} />)
     expect(screen.getByRole('button', { name: 'send' })).toBeDisabled()
+    expect(screen.queryByText('industrial_video.task.pending', { selector: '[role="status"]' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'industrial_video.task.refresh' }))
     expect(request).toHaveBeenCalledWith('industrial_video.recheck_full_script', { sessionId: baseProps.sessionId })
     state.record = { state: 'failed', unknownSubmissions: [], control: { phase: 'idle', stopRequested: false } }
