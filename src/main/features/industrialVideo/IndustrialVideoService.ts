@@ -2466,7 +2466,83 @@ export class IndustrialVideoService extends BaseService {
   }
 
   async fullScriptTaskGet(input: { sessionId: string; run: string }): Promise<Record<string, unknown>> {
-    return this.readPlanningTask(input, 'full_script_task_get')
+    const previous = this.latestFullScriptAttempt(input)
+    const resumed = previous ? await this.readFullScriptForRetry(input, previous) : undefined
+    if (resumed?.alreadySaved) {
+      this.planningTasks.delete(this.taskKey(input, 'full_script_task_get'))
+      return resumed.alreadySaved
+    }
+    return this.readPlanningTask(
+      input,
+      'full_script_task_get',
+      resumed && {
+        documentVersion: resumed.documentVersion,
+        inputFingerprint: previous?.detail?.expectedInputFingerprint,
+        storyboardSha256: previous?.detail?.expectedStoryboardSha256
+      }
+    )
+  }
+
+  private latestFullScriptAttempt(input: { sessionId: string; run: string }): IndustrialVideoRound | undefined {
+    const record = this.getRecord(input.sessionId)
+    if (record?.run !== input.run) return undefined
+    const latest = record.rounds.findLast(
+      (round) =>
+        round.run === input.run &&
+        (round.operation === 'full_script_task_submit' || (round.operation === 'parse' && round.outcome === 'ok'))
+    )
+    return latest?.operation === 'full_script_task_submit' ? latest : undefined
+  }
+
+  private async readFullScriptForRetry(
+    input: { sessionId: string; run: string },
+    previous: IndustrialVideoRound
+  ): Promise<{ documentVersion: number; alreadySaved?: Record<string, unknown> }> {
+    const token = this.executionContext.getStore()
+    if (token) this.assertExecution(token)
+    const doc = await this.documentGet(input).catch(() => undefined)
+    if (token) this.assertExecution(token)
+    const version = doc?.version
+    const text = typeof doc?.text === 'string' ? doc.text : undefined
+    const hash =
+      text !== undefined
+        ? sha256Hex(text)
+        : typeof doc?.text_sha256 === 'string' && /^[a-f0-9]{64}$/i.test(doc.text_sha256)
+          ? doc.text_sha256.toLowerCase()
+          : undefined
+    const expectedVersion = previous.detail?.expectedDocumentVersion
+    const expectedHash =
+      typeof previous.detail?.textSha256 === 'string'
+        ? previous.detail.textSha256
+        : typeof previous.detail?.text === 'string'
+          ? sha256Hex(previous.detail.text)
+          : undefined
+
+    if (typeof version === 'number' && Number.isInteger(version) && version >= 0 && hash) {
+      const hasBody = text === undefined ? hash !== sha256Hex('') : Boolean(text.trim())
+      const saved =
+        hasBody &&
+        (expectedHash === undefined || hash === expectedHash) &&
+        ((previous.outcome === 'ok' && (typeof expectedVersion !== 'number' || version > expectedVersion)) ||
+          (previous.outcome === 'error' && version === expectedVersion && hash === expectedHash))
+      if (saved) {
+        return {
+          documentVersion: version,
+          alreadySaved: {
+            run: input.run,
+            saved: { version },
+            already_saved: true,
+            next_operation: 'ivideo_storyboard_stage_task_get',
+            message: '客户端已通过正文读取确认全文已保存。保留现稿，继续默认 next 分镜阶段。'
+          }
+        }
+      }
+      if (previous.outcome === 'error' && version === expectedVersion) return { documentVersion: version }
+    }
+    throw new IpcError(
+      'IVIDEO_DOCUMENT_SAVE_UNCONFIRMED',
+      '客户端无法核实原稿的保存状态或文档版本已变化。保留候选稿，本次未发起保存请求。'
+    )
   }
 
   async storyboardTaskGet(input: { sessionId: string; run: string }): Promise<Record<string, unknown>> {
@@ -2475,7 +2551,8 @@ export class IndustrialVideoService extends BaseService {
 
   private async readPlanningTask(
     input: { sessionId: string; run: string },
-    operation: 'full_script_task_get' | 'storyboard_task_get'
+    operation: 'full_script_task_get' | 'storyboard_task_get',
+    retry?: { documentVersion: number; inputFingerprint: unknown; storyboardSha256: unknown }
   ): Promise<Record<string, unknown>> {
     const token = this.executionContext.getStore()
     if (token) this.assertExecution(token)
@@ -2489,7 +2566,17 @@ export class IndustrialVideoService extends BaseService {
           ? client.fullScriptTaskGet({ run: input.run })
           : client.storyboardTaskGet({ run: input.run })
     })
+    if (token) this.assertExecution(token)
     const key = this.taskKey(input, operation)
+    if (
+      retry &&
+      (task.expected_document_version !== retry.documentVersion ||
+        (typeof retry.inputFingerprint === 'string' && task.expected_input_fingerprint !== retry.inputFingerprint) ||
+        (typeof retry.storyboardSha256 === 'string' && task.expected_storyboard_sha256 !== retry.storyboardSha256))
+    ) {
+      this.planningTasks.delete(key)
+      throw new IpcError('IVIDEO_TASK_INVALID', '客户端发现重新领取的任务与原版本或依赖不一致，未发起保存请求。')
+    }
     // 原 WeakSet 单次预算改为下方按任务原始版本持有的有界计数，不因重取任务重置。
     // const previous = this.planningTasks.get(key)
     // const snapshot = structuredClone(task)
@@ -2530,13 +2617,23 @@ export class IndustrialVideoService extends BaseService {
   }): Promise<Record<string, unknown>> {
     const key = this.taskKey(input, 'full_script_task_get')
     const task = this.planningTasks.get(key)
+    if (!task) {
+      const previous = this.latestFullScriptAttempt(input)
+      if (previous?.outcome === 'ok') {
+        const checked = await this.readFullScriptForRetry(input, previous)
+        if (checked.alreadySaved) return checked.alreadySaved
+      }
+    }
     if (
       !task ||
       input.expectedDocumentVersion !== task.expected_document_version ||
       input.expectedInputFingerprint !== task.expected_input_fingerprint ||
       input.expectedStoryboardSha256 !== task.expected_storyboard_sha256
     ) {
-      throw new IpcError('IVIDEO_TASK_INVALID', '请先获取全文任务并使用任务原始版本；不得替换版本字段重交旧稿。')
+      throw new IpcError(
+        'IVIDEO_TASK_INVALID',
+        '客户端未发起保存请求。先调用 ivideo_full_script_task_get 核对正文；已保存则继续分镜，取得待写任务才用本轮原始字段提交。'
+      )
     }
     const budgetKey = this.fullScriptCorrectionKey(input, task)
     const budget = this.fullScriptCorrectionBudgets.get(budgetKey)
@@ -2637,7 +2734,10 @@ export class IndustrialVideoService extends BaseService {
             }
           }
         },
-        onSuccess: () => ({ state: 'planning' }),
+        onSuccess: () => ({
+          state: 'planning',
+          detail: { expectedDocumentVersion: input.expectedDocumentVersion, textSha256: sha256Hex(input.text) }
+        }),
         unknownDetail
       })
       return result

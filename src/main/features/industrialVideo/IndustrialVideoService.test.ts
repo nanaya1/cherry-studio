@@ -1229,6 +1229,54 @@ describe('工业视频客户端任务契约', () => {
     expect(client.fullScriptTaskSubmit).not.toHaveBeenCalled()
   })
 
+  it('重启后已保存的全文由正文确认，直接指向分镜并跳过任务版本和写入', async () => {
+    const original = setup()
+    await original.service.runCreate({ sessionId: 's1', baseName: '任务' })
+    await original.service.fullScriptTaskGet(input)
+    await original.service.fullScriptTaskSubmit(submit)
+
+    const restarted = setup()
+    Object.assign(restarted.store, original.store)
+    const saved = {
+      run: 'r1',
+      already_saved: true,
+      saved: { version: 1 },
+      next_operation: 'ivideo_storyboard_stage_task_get'
+    }
+    await expect(restarted.service.fullScriptTaskSubmit(submit)).resolves.toMatchObject(saved)
+    await expect(restarted.service.fullScriptTaskGet(input)).resolves.toMatchObject(saved)
+    expect(restarted.client.documentGet).toHaveBeenCalledTimes(2)
+    expect(restarted.client.fullScriptTaskGet).not.toHaveBeenCalled()
+    expect(restarted.client.fullScriptTaskSubmit).not.toHaveBeenCalled()
+  })
+
+  it.each(['none', 'version', 'fingerprint'])('重试前核对正文和原有任务条件（冲突：%s）', async (conflict) => {
+    const { service, client } = setup({
+      documentGet: vi.fn(async () => ok({ version: 0, text: '' }))
+    })
+    client.fullScriptTaskSubmit.mockResolvedValueOnce(
+      fail({ status: 422, outcomeUnknown: false, operation: 'full_script_task_submit' })
+    )
+    await service.runCreate({ sessionId: 's1', baseName: '任务' })
+    const originalTask = await service.fullScriptTaskGet(input)
+    await expect(service.fullScriptTaskSubmit(submit)).rejects.toThrow()
+    await expect(service.fullScriptTaskSubmit(submit)).rejects.toMatchObject({ code: 'IVIDEO_TASK_INVALID' })
+    expect(client.fullScriptTaskSubmit).toHaveBeenCalledTimes(1)
+
+    if (conflict !== 'none') {
+      const updated = conflict === 'version' ? { expected_document_version: 9 } : { expected_input_fingerprint: 'new' }
+      client.fullScriptTaskGet.mockResolvedValueOnce(ok({ ...originalTask, ...updated }))
+      await expect(service.fullScriptTaskGet(input)).rejects.toMatchObject({ code: 'IVIDEO_TASK_INVALID' })
+      await expect(service.fullScriptTaskSubmit(submit)).rejects.toMatchObject({ code: 'IVIDEO_TASK_INVALID' })
+      expect(client.fullScriptTaskSubmit).toHaveBeenCalledTimes(1)
+    } else {
+      await expect(service.fullScriptTaskGet(input)).resolves.toMatchObject(expected)
+      await expect(service.fullScriptTaskSubmit(submit)).resolves.toMatchObject({ saved: { version: 1 } })
+      expect(client.fullScriptTaskSubmit).toHaveBeenLastCalledWith({ run: 'r1', text: submit.text, ...expected })
+    }
+    expect(client.documentGet).toHaveBeenCalledExactlyOnceWith({ run: 'r1' })
+  })
+
   it('全文超时但 documentGet 落盘不匹配，仍保留未知结果且不能盲重发', async () => {
     const { service, client } = setup({
       fullScriptTaskSubmit: vi.fn(async () => fail({ category: 'timeout', status: undefined, outcomeUnknown: true })),
