@@ -55,6 +55,6 @@ export function registerDataSpaceSender(sender: WebContents): void {
   registeredSenders?.add(sender)
 }
 
-export function isDataSpaceSender(sender: WebContents): boolean {
-  return registeredSenders === undefined || registeredSenders?.has(sender) === true
+export function isDataSpaceSender(sender: WebContents | undefined): boolean {
+  return registeredSenders === undefined || (sender !== undefined && registeredSenders?.has(sender) === true)
 }

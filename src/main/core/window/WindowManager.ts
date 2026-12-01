@@ -1409,6 +1409,9 @@ export class WindowManager extends BaseService {
       }
     })
     registerDataSpaceSender(window.webContents)
+    window.webContents.on('did-attach-webview', (_, guest) => {
+      registerDataSpaceSender(guest)
+    })
 
     // Domain services may route denied popups after onWindowCreated.
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

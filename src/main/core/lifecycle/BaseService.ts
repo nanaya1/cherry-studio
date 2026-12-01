@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 
 import { loggerService } from '@logger'
 import { DIAGNOSTICS_ENABLED, SLOW_THRESHOLD_MS } from '@main/core/diagnostics'
+import { isDataSpaceSender, trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 
 import { getServiceName } from './decorators'
 import { type Disposable, toDisposable } from './event'
@@ -140,7 +141,10 @@ export abstract class BaseService {
           }
         }
       : listener
-    ipcMain.handle(channel, handler)
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!isDataSpaceSender(event?.sender)) throw new Error('IPC sender belongs to an inactive data space')
+      return trackDataSpaceRequest(() => handler(event, ...args))
+    })
     return this.registerDisposable(() => ipcMain.removeHandler(channel))
   }
 
