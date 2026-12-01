@@ -17,6 +17,7 @@ import {
   ServicePhase
 } from '@main/core/lifecycle'
 import { isDev, isMac } from '@main/core/platform'
+import { registerDataSpaceSender } from '@main/core/security/dataSpaceSenders'
 import { applyWindowBehavior, BehaviorController } from '@main/core/window/behavior'
 import { applyWindowQuirks } from '@main/core/window/quirks'
 import type { WindowType } from '@main/core/window/types'
@@ -1402,6 +1403,7 @@ export class WindowManager extends BaseService {
         ...config.webPreferences
       }
     })
+    registerDataSpaceSender(window.webContents)
 
     // Domain services may route denied popups after onWindowCreated.
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

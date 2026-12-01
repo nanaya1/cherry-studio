@@ -165,3 +165,5 @@ Two orthogonal, both-required gates at the single request entry:
 `input` being valid ≠ `sender` being trusted; both gates are necessary. Events (built by the TCB) are pure types, not validated.
 
 The source-trust gate is not exclusive to IpcApi: the same `validateSender` (`src/main/core/security/validateSender.ts`, defaulting to `app.root` as the trusted root) is wired into the DataApi transport (`IpcAdapter`) and the Preference/Cache subsystem handlers, so every data-subsystem funnel rejects untrusted frames. The deprecated `BaseService.ipcHandle`/`ipcOn` sugar does not gate — legacy channels still on it gain the gate as they migrate into IpcApi.
+
+After in-process data-space activation, this gate also requires a window registered for the current data space. Stopping that runtime closes the gate. A subsequent activation registers fresh windows, so old windows cannot reach the new handlers even if their renderer URLs are identical. Initial startup continues to allow trusted preboot windows.

@@ -16,6 +16,7 @@ import {
 } from '@main/core/lifecycle'
 import { buildPathRegistry, type PathKey, type PathMap, shouldAutoEnsure } from '@main/core/paths/pathRegistry'
 import { isDev, isLinux, isMac, isPortable, isWin } from '@main/core/platform'
+import { beginDataSpaceSenders, closeDataSpaceSenders } from '@main/core/security/dataSpaceSenders'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import type { ServiceRegistry } from './serviceRegistry'
@@ -290,6 +291,7 @@ export class Application {
     this.isShuttingDown = false
     this._isQuitting = false
 
+    beginDataSpaceSenders()
     const startup = this.startServices(false)
     this.serviceStartup = startup
     try {
@@ -324,6 +326,7 @@ export class Application {
 
     this.isShuttingDown = true
     this._isQuitting = true
+    closeDataSpaceSenders()
     logger.info('Shutting down...')
 
     const start = performance.now()
