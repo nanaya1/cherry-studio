@@ -6,6 +6,7 @@ import { loggerService } from '@logger'
 import { DIAGNOSTICS_ENABLED, SLOW_THRESHOLD_MS } from '@main/core/diagnostics'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { logFailure } from '@main/core/logger/logFailure'
+import { trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 import { validateSender } from '@main/core/security/validateSender'
 import type { WindowType } from '@main/core/window/types'
 import { IpcError, IpcErrorCode, type IpcResult } from '@shared/ipc/errors/IpcError'
@@ -72,7 +73,9 @@ export class IpcApiService extends BaseService {
 
     const t0 = DIAGNOSTICS_ENABLED ? performance.now() : 0
     try {
-      const data = await this.router.dispatch(route, input, this.makeContext(event))
+      const dispatch = () => this.router.dispatch(route, input, this.makeContext(event))
+      // The switch handler drains other requests before stopping the source space.
+      const data = await (route === 'enterprise.personal.change_account' ? dispatch() : trackDataSpaceRequest(dispatch))
       return { ok: true, data }
     } catch (e) {
       const error = IpcError.from(e)

@@ -44,4 +44,20 @@ describe('PreferenceService.setMultiple', () => {
       [SECOND_NULLABLE_KEY]: null
     })
   })
+
+  it('uses defaults when a new data space has no matching saved preference', async () => {
+    const { PreferenceService } = await import('../PreferenceService')
+    const source = new PreferenceService()
+    await source._doInit()
+    expect(source.get(SECOND_NULLABLE_KEY)).toBe('second')
+    await source._doStop()
+    await source._doDestroy()
+    dbh.db.delete(preferenceTable).run()
+
+    const target = new PreferenceService()
+    await target._doInit()
+    expect(target.get(SECOND_NULLABLE_KEY)).toBeNull()
+    await target._doStop()
+    await target._doDestroy()
+  })
 })

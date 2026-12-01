@@ -17,6 +17,7 @@ import { app } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
 import type { PathMap } from '@main/core/paths/pathRegistry'
+import { trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import { BaseService } from '../../lifecycle/BaseService'
@@ -227,6 +228,30 @@ describe('Application shutdown', () => {
     await expect(application.activateDataSpace(tmpdir(), 'account')).rejects.toThrow('stopped cleanly')
     expect(container.get<UnstoppableDataSpaceResource>('UnstoppableDataSpaceResource')).toBe(original)
     expect(original.isDestroyed).toBe(false)
+  })
+
+  it('keeps source services alive if requests do not finish before a profile stop', async () => {
+    @Injectable('RequestResource')
+    class RequestResource extends BaseService {}
+
+    const application = Application.getInstance()
+    application.register(RequestResource)
+    await application.getLifecycleManager().startPhase(Phase.WhenReady)
+    const service = application.getContainer().get<RequestResource>('RequestResource')
+    const finish = Promise.withResolvers<void>()
+    const request = trackDataSpaceRequest(() => finish.promise)
+
+    const blocked = application.preparePersonalProfileSwitch()
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_TIMEOUT_MS)
+    await expect(blocked).resolves.toEqual({ clean: false })
+    expect(service.isReady).toBe(true)
+
+    const retry = application.preparePersonalProfileSwitch()
+    expect(service.isReady).toBe(true)
+    finish.resolve()
+    await request
+    await expect(retry).resolves.toEqual({ clean: true })
+    expect(service.isDestroyed).toBe(true)
   })
 
   it('should not force-exit when a single service times out, and still stop the rest', async () => {

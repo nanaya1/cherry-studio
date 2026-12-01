@@ -209,7 +209,9 @@ export async function changePersonalAccount(
       },
       stopCurrentProfile: () => {
         stoppedRuntime = true
-        return application.preparePersonalProfileSwitch()
+        return application.preparePersonalProfileSwitch().finally(() => {
+          if (!application.isQuitting) stoppedRuntime = false
+        })
       },
       commitSelection: (profile) => {
         saveCredential()

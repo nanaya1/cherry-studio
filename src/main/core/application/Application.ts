@@ -16,7 +16,12 @@ import {
 } from '@main/core/lifecycle'
 import { buildPathRegistry, type PathKey, type PathMap, shouldAutoEnsure } from '@main/core/paths/pathRegistry'
 import { isDev, isLinux, isMac, isPortable, isWin } from '@main/core/platform'
-import { beginDataSpaceSenders, closeDataSpaceSenders } from '@main/core/security/dataSpaceSenders'
+import {
+  beginDataSpaceSenders,
+  closeDataSpaceSenders,
+  drainDataSpaceRequests,
+  suspendDataSpaceSenders
+} from '@main/core/security/dataSpaceSenders'
 import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
 import { bootConfigService } from '@main/data/bootConfig'
 
@@ -43,6 +48,7 @@ export class Application {
   private isBootstrapped = false
   private serviceStartup: Promise<void> | undefined
   private canActivateDataSpace = false
+  private dataSpaceStopPending = false
   private processShutdownRequested = false
   private isShuttingDown = false
   private _isQuitting = false
@@ -268,10 +274,21 @@ export class Application {
   }
 
   public async preparePersonalProfileSwitch(): Promise<{ clean: boolean }> {
-    if (!this.canQuit()) return { clean: false }
-    const result = await this.stopRuntime(false)
-    if (result.clean) this.canActivateDataSpace = true
-    return result
+    if (this.dataSpaceStopPending || this.isShuttingDown || !this.canQuit()) return { clean: false }
+    this.dataSpaceStopPending = true
+    const resumeSenders = suspendDataSpaceSenders()
+    try {
+      if (!(await drainDataSpaceRequests(SHUTDOWN_TIMEOUT_MS))) {
+        if (!this.isShuttingDown) resumeSenders()
+        logger.warn('Data space still has in-flight IPC requests')
+        return { clean: false }
+      }
+      const result = await this.stopRuntime(false)
+      if (result.clean) this.canActivateDataSpace = true
+      return result
+    } finally {
+      this.dataSpaceStopPending = false
+    }
   }
 
   /**
