@@ -23,6 +23,7 @@ interface AgentComposerSlotProps {
   session: AgentSessionEntity
   sessionId: string
   sendMessage: AgentChatRuntimeState['sendMessage']
+  beforeSendDraft?: () => Promise<boolean>
   stop: AgentChatRuntimeState['stop']
   isStreaming: boolean
   sendDisabled: boolean
@@ -51,6 +52,7 @@ function AgentComposerSlot({
   session,
   sessionId,
   sendMessage,
+  beforeSendDraft,
   stop,
   isStreaming,
   sendDisabled,
@@ -103,9 +105,10 @@ function AgentComposerSlot({
         forceNarrowLayout={session.featureKind === 'industrial-video'}
         canChangeModel={!isEditing}
         sendMessage={isEditing ? resendEditedMessage : sendMessage}
+        beforeSendDraft={isEditing ? undefined : beforeSendDraft}
         stop={stop}
         isStreaming={!isEditing && isStreaming}
-        sendDisabled={sendDisabled || (isEditing && (isStreaming || editBusy))}
+        sendDisabled={sendDisabled || (isEditing && (isStreaming || editBusy || !!beforeSendDraft))}
         onCreateEmptySession={isEditing ? undefined : onCreateEmptySession}
         compactWhenSingleLine={compactWhenSingleLine}
         launchOptions={isEditing ? editLaunchOptions : composerLaunchOptions}

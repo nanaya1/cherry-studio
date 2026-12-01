@@ -4931,6 +4931,25 @@ describe('AgentComposer', () => {
     )
   })
 
+  it('retains the draft until its before-send check allows a manual send', async () => {
+    const beforeSendDraft = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    render(
+      <AgentComposer
+        agentId="agent-1"
+        sessionId="session-1"
+        sendMessage={mocks.sendMessage}
+        beforeSendDraft={beforeSendDraft}
+        stop={mocks.stop}
+        isStreaming={false}
+      />
+    )
+
+    await act(async () => fireEvent.click(screen.getByText('send')))
+    expect(mocks.sendMessage).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByText('send')))
+    expect(mocks.sendMessage).toHaveBeenCalledExactlyOnceWith({ text: 'hello' }, expect.any(Object))
+  })
+
   it('queues a follow-up while the agent session is streaming (does not send directly)', () => {
     render(
       <AgentComposer

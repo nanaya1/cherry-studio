@@ -350,6 +350,7 @@ type Props = {
   taskStopping?: boolean
   /** MEA:composer-waiting 上层（工业 ComposerSlot）给出的具体阻止原因，覆盖通用“资源准备中”。 */
   blockedReasonOverride?: string
+  beforeSendDraft?: () => Promise<boolean>
   forceNarrowLayout?: boolean
   launchOptions?: AgentComposerLaunchOptions
 }
@@ -387,6 +388,7 @@ const AgentComposerRoot = ({
   taskBusy = false,
   taskStopping = false,
   blockedReasonOverride,
+  beforeSendDraft,
   launchOptions,
   renderControls,
   forceNarrowLayout = false,
@@ -527,6 +529,7 @@ const AgentComposerRoot = ({
         taskBusy={taskBusy}
         taskStopping={taskStopping}
         blockedReasonOverride={blockedReasonOverride}
+        beforeSendDraft={beforeSendDraft}
         launchOptions={launchOptions}
         renderControls={renderControls}
         forceNarrowLayout={forceNarrowLayout}
@@ -576,6 +579,7 @@ interface InnerProps {
   taskBusy?: boolean
   taskStopping?: boolean
   blockedReasonOverride?: string
+  beforeSendDraft?: () => Promise<boolean>
   launchOptions?: AgentComposerLaunchOptions
   renderControls: AgentComposerControlsRenderer
   forceNarrowLayout?: boolean
@@ -820,6 +824,7 @@ const AgentComposerInner = ({
   taskBusy = false,
   taskStopping = false,
   blockedReasonOverride,
+  beforeSendDraft,
   launchOptions,
   renderControls,
   forceNarrowLayout = false,
@@ -1539,8 +1544,10 @@ const AgentComposerInner = ({
   )
 
   const sendQueuedPayload = useCallback(
-    async (payload: ComposerQueuedMessagePayload) => {
+    async (payload: ComposerQueuedMessagePayload, directDraft = false) => {
+      if (beforeSendDraft && !directDraft) return false
       try {
+        if (beforeSendDraft && !(await beforeSendDraft())) return false
         const attachments = (payload.attachments as ComposerAttachment[] | undefined) ?? []
         const originals = launchOptions?.initialParts?.filter((part): part is FileUIPart => part.type === 'file') ?? []
         const retainedParts = attachments.map((attachment) => {
@@ -1613,6 +1620,7 @@ const AgentComposerInner = ({
       accessiblePaths,
       agentId,
       attachmentOnly,
+      beforeSendDraft,
       model,
       chatSendMessage,
       initialDraft.files,
@@ -1670,7 +1678,7 @@ const AgentComposerInner = ({
     setPaused: setFollowupPaused
   } = useFollowupQueue({
     scopeKey: launchOptions?.editing ? `${sessionTopicId}:edit:${launchOptions.editing.messageId}` : sessionTopicId,
-    isFulfilled: !launchOptions?.editing && sessionFulfilled,
+    isFulfilled: !beforeSendDraft && !launchOptions?.editing && sessionFulfilled,
     markSeen: markSessionSeen,
     onDrain: sendQueuedPayload
   })
@@ -1740,7 +1748,7 @@ const AgentComposerInner = ({
       directSendInFlightRef.current = true
       setIsDirectSending(true)
       try {
-        const sent = await sendQueuedPayload(payload)
+        const sent = await sendQueuedPayload(payload, true)
         if (sent) clearCurrentDraft()
       } finally {
         directSendInFlightRef.current = false

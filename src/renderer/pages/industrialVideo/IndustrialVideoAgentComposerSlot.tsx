@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { loggerService } from '@logger'
 import { ipcApi } from '@renderer/ipc'
+import { toast } from '@renderer/services/toast'
 
 import AgentComposerSlot from '../agents/AgentComposerSlot'
 import { publishIndustrialVideoStop } from './industrialVideoProgressStore'
@@ -13,7 +14,8 @@ const logger = loggerService.withContext('IndustrialVideoAgentComposerSlot')
 
 export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<typeof AgentComposerSlot>) {
   const { t } = useTranslation()
-  const { record, job, error, refresh } = useIndustrialVideoProduction(props.sessionId)
+  const { sessionId } = props
+  const { record, job, error, refresh } = useIndustrialVideoProduction(sessionId)
   const [ready, setReady] = useState(false)
   const stoppingSession = useRef<string | null>(null)
   const [stopState, setStopState] = useState<{ sessionId: string; stopping: boolean; failed: boolean } | null>(null)
@@ -48,6 +50,32 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
     !props.isStreaming &&
     (['generating', 'assembling'].includes(record?.state ?? '') ||
       ['queued', 'running'].includes(String(job?.status ?? '')))
+  const lastRound = record?.rounds?.at(-1)
+  const canRecheckScript =
+    ready &&
+    !error &&
+    !props.isStreaming &&
+    !taskStopping &&
+    !stopFailed &&
+    !stopped &&
+    !backgroundProduction &&
+    record?.sessionId === sessionId &&
+    !!record.run &&
+    !record.jobId &&
+    (record.state === 'planning' || record.state === 'idle') &&
+    ((record.unknownSubmissions.length === 1 && record.unknownSubmissions[0].operation === 'full_script_task_submit') ||
+      (record.unknownSubmissions.length === 0 &&
+        record.control?.phase === 'active' &&
+        lastRound?.operation === 'full_script_task_submit' &&
+        lastRound.outcome === 'ok'))
+  const recheckBeforeSend = useCallback(async () => {
+    const { outcome } = await ipcApi.request('industrial_video.recheck_full_script', { sessionId })
+    await refresh()
+    if (outcome === 'not_saved') return true
+    if (outcome === 'saved') toast.info(t('common.saved'))
+    else toast.warning(t('industrial_video.task.pending'))
+    return false
+  }, [refresh, sessionId, t])
   const { sessionId: stopSessionId, stop: stopAgent } = props
   const stop = useCallback(async () => {
     const sessionId = stopSessionId
@@ -111,7 +139,7 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
       ? t('agent.composer.send_blocked.resource_query_failed', { defaultValue: t('common.loading') })
       : stopped && taskBusy && !stopFailed
         ? t('agent.composer.send_blocked.result_verifying', { defaultValue: t('industrial_video.task.pending') })
-        : pendingVerification
+        : pendingVerification && !canRecheckScript
           ? t('industrial_video.task.pending')
           : backgroundProduction
             ? t('agent.composer.send_blocked.background_producing', {
@@ -148,13 +176,14 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
         {...props}
         attachmentOnly
         // taskBusy={taskStopping || stopFailed || (!stopped && taskBusy)}
-        taskBusy={!backgroundProduction && (taskStopping || stopFailed || (!stopped && taskBusy))}
+        taskBusy={!canRecheckScript && !backgroundProduction && (taskStopping || stopFailed || (!stopped && taskBusy))}
         // taskStopping={taskStopping}
         taskStopping={!backgroundProduction && taskStopping}
         blockedReasonOverride={blockedReasonOverride}
         isStreaming={!stopped && props.isStreaming}
         stop={stop}
-        sendDisabled={props.sendDisabled || taskBusy || blocked}
+        beforeSendDraft={canRecheckScript ? recheckBeforeSend : undefined}
+        sendDisabled={props.sendDisabled || (!canRecheckScript && (taskBusy || blocked))}
       />
     </div>
   )

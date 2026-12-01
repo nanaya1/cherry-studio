@@ -2867,11 +2867,17 @@ export class IndustrialVideoService extends BaseService {
     }
   }
 
-  async recheckFullScript(input: { sessionId: string }): Promise<{ resolved: boolean }> {
+  async recheckFullScript(input: { sessionId: string }): Promise<{ outcome: 'saved' | 'not_saved' | 'unknown' }> {
     return this.withSessionLock(input.sessionId, async () => {
       this.validateSession(input.sessionId)
       const record = this.getRecord(input.sessionId)
-      if (!record?.run || this.deps.getModelExecutionId(input.sessionId)) return { resolved: false }
+      if (
+        !record?.run ||
+        record.jobId ||
+        record.control?.stopRequested ||
+        this.deps.getModelExecutionId(input.sessionId)
+      )
+        return { outcome: 'unknown' }
 
       const { run } = record
       const pending = record.unknownSubmissions.find(
@@ -2888,7 +2894,7 @@ export class IndustrialVideoService extends BaseService {
           last.outcome !== 'ok' ||
           last.run !== run
         ) {
-          return { resolved: false }
+          return { outcome: 'unknown' }
         }
         const tool = this.deps
           .getLatestAssistantParts(input.sessionId)
@@ -2904,7 +2910,7 @@ export class IndustrialVideoService extends BaseService {
           typeof tool.input.text !== 'string' ||
           typeof tool.input.expectedDocumentVersion !== 'number'
         ) {
-          return { resolved: false }
+          return { outcome: 'unknown' }
         }
         const unknown: IndustrialVideoRound = {
           ...last,
@@ -2933,7 +2939,7 @@ export class IndustrialVideoService extends BaseService {
         }
         this.saveRecord(updated)
       }
-      return { resolved: result.reconciled || result.notSaved === true }
+      return { outcome: result.reconciled ? 'saved' : result.notSaved ? 'not_saved' : 'unknown' }
     })
   }
 

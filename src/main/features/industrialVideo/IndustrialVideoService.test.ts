@@ -1218,7 +1218,7 @@ describe('工业视频客户端任务契约', () => {
         ]
       }
     }
-    await expect(service.recheckFullScript(input)).resolves.toEqual({ resolved: true })
+    await expect(service.recheckFullScript(input)).resolves.toEqual({ outcome: 'not_saved' })
     expect(service.getRecords(input)).toMatchObject({
       run: 'r1',
       state: 'failed',
