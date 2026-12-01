@@ -917,7 +917,7 @@ describe('工业视频客户端任务契约', () => {
     expectedInputFingerprint: 'original-fp',
     expectedStoryboardSha256: ''
   }
-  function setup(overrides: Parameters<typeof makeClient>[0] = {}) {
+  function setup(overrides: Parameters<typeof makeClient>[0] = {}, extraDeps: Record<string, unknown> = {}) {
     const client = makeClient({
       fullScriptTaskGet: vi.fn(async () => ok(structuredClone(task))),
       storyboardTaskGet: vi.fn(async () =>
@@ -936,7 +936,7 @@ describe('工业视频客户端任务契约', () => {
       ),
       ...overrides
     })
-    return { client, ...makeService(client, makeSession()) }
+    return { client, ...makeService(client, makeSession(), {}, extraDeps) }
   }
 
   it.each(['fullScriptTaskGet', 'storyboardTaskGet', 'documentGet'] as const)(
@@ -1140,6 +1140,93 @@ describe('工业视频客户端任务契约', () => {
     expect(client.fullScriptTaskSubmit).toHaveBeenCalledTimes(1)
     expect(client.fullScriptTaskGet).toHaveBeenCalledTimes(1)
     expect(client.documentGet).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { document: { version: 1, text: '完整全文' }, state: 'planning', outcome: 'ok' },
+    { document: { version: 0, text: '旧稿' }, state: 'failed', outcome: 'error' },
+    { document: { version: 2, text: '另一版本' }, state: 'idle', outcome: 'unknown' }
+  ])('缺少保存版本时按服务端文档核对 $document', async ({ document, state, outcome }) => {
+    const { service, client } = setup({
+      fullScriptTaskSubmit: vi.fn(async () => ok({ saved: true })),
+      documentGet: vi.fn(async () => ok(document))
+    })
+    await service.runCreate({ sessionId: 's1', baseName: '任务' })
+    const token = service.beginRound(input)
+    await service.withExecution(token, async () => {
+      await service.fullScriptTaskGet(input)
+      const submission = service.fullScriptTaskSubmit(submit)
+      if (outcome === 'ok') {
+        await expect(submission).resolves.toMatchObject({ saved: document })
+      } else {
+        await expect(submission).rejects.toMatchObject({
+          code: outcome === 'error' ? 'IVIDEO_DOCUMENT_NOT_SAVED' : 'IVIDEO_HTTP_ERROR'
+        })
+        if (outcome === 'error') {
+          await expect(service.fullScriptTaskGet(input)).rejects.toMatchObject({ code: 'IVIDEO_STOPPED' })
+        }
+      }
+    })
+    service.releaseRound(token)
+    const record = service.getRecords(input)
+    expect(record?.rounds.at(-1)?.outcome).toBe(outcome)
+    if (outcome === 'unknown') {
+      expect(record?.control?.phase).toBe('reconcile_required')
+      expect(() => service.beginRound(input)).toThrow()
+    } else {
+      expect(record).toMatchObject({ run: 'r1', state, control: { phase: 'idle' }, unknownSubmissions: [] })
+      expect(service.beginRound(input).epoch).toBe(token.epoch + 1)
+    }
+    expect(client.fullScriptTaskSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('从旧会话的工具错误恢复候选稿，只读取服务器即可释放卡住的轮次', async () => {
+    const { service, client, store } = setup(
+      { documentGet: vi.fn(async () => ok({ version: 0, text: '旧稿' })) },
+      {
+        getModelExecutionId: () => undefined,
+        getLatestAssistantParts: () => [
+          {
+            type: 'dynamic-tool',
+            toolName: 'mcp__meacowork-tools__ivideo_full_script_task_submit',
+            state: 'output-error',
+            errorText: JSON.stringify({ error: { code: 'IVIDEO_DOCUMENT_NOT_SAVED' } }),
+            input: submit
+          }
+        ]
+      }
+    )
+    await service.runCreate({ sessionId: 's1', baseName: '任务' })
+    service.beginRound(input)
+    const record = service.getRecords(input)!
+    store['industrial_video.records'] = {
+      s1: {
+        ...record,
+        state: 'planning',
+        rounds: [
+          ...record.rounds,
+          {
+            version: record.version,
+            operation: 'full_script_task_submit',
+            run: 'r1',
+            jobId: null,
+            state: 'planning',
+            requestId: 'old-ack',
+            at: 1,
+            outcome: 'ok'
+          }
+        ]
+      }
+    }
+    await expect(service.recheckFullScript(input)).resolves.toEqual({ resolved: true })
+    expect(service.getRecords(input)).toMatchObject({
+      run: 'r1',
+      state: 'failed',
+      control: { phase: 'idle' },
+      unknownSubmissions: []
+    })
+    expect(service.getRecords(input)?.rounds.at(-1)?.detail?.text).toBe(submit.text)
+    expect(client.fullScriptTaskSubmit).not.toHaveBeenCalled()
   })
 
   it('全文超时但 documentGet 落盘不匹配，仍保留未知结果且不能盲重发', async () => {

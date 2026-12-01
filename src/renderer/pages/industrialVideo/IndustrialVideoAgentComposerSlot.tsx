@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 
-// import { Button } from '@cherrystudio/ui'
+import { Button } from '@cherrystudio/ui'
 import { loggerService } from '@logger'
 import { ipcApi } from '@renderer/ipc'
 
@@ -16,6 +16,7 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
   const { t } = useTranslation()
   const { record, job, error, refresh } = useIndustrialVideoProduction(props.sessionId)
   const [ready, setReady] = useState(false)
+  const [rechecking, setRechecking] = useState(false)
   const stoppingSession = useRef<string | null>(null)
   const [stopState, setStopState] = useState<{ sessionId: string; stopping: boolean; failed: boolean } | null>(null)
   const taskStopping = stopState?.sessionId === props.sessionId && stopState.stopping
@@ -27,17 +28,43 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
       (record?.control?.epoch === undefined || stoppedEpoch.current === record.control.epoch)) ||
     Boolean(record?.control?.stopRequested)
   const verifiedStopped = record?.control?.phase === 'stopped'
+  const pendingVerification =
+    Boolean(record?.unknownSubmissions.length) || record?.control?.phase === 'reconcile_required'
+  const lastRound = record?.rounds?.at(-1)
+  const recheckAvailable =
+    !props.isStreaming &&
+    !record?.control?.stopRequested &&
+    (record?.unknownSubmissions.some((round) => round.operation === 'full_script_task_submit') ||
+      (record?.state === 'planning' &&
+        record.control?.phase === 'active' &&
+        lastRound?.operation === 'full_script_task_submit' &&
+        lastRound.outcome === 'ok'))
+  const recheckFullScript = async () => {
+    setRechecking(true)
+    try {
+      await ipcApi.request('industrial_video.recheck_full_script', { sessionId: props.sessionId })
+    } catch (cause) {
+      logger.error('核实全文保存结果失败', { sessionId: props.sessionId, error: cause })
+    } finally {
+      await refresh()
+      setRechecking(false)
+    }
+  }
+  const activeProduction =
+    !verifiedStopped &&
+    (['parsing', 'generating', 'assembling'].includes(record?.state ?? '') ||
+      (record?.state === 'planning' && record.control?.phase !== 'idle'))
   const taskBusy =
     (!verifiedStopped && props.isStreaming) ||
     taskStopping ||
     stopFailed ||
-    Boolean(record?.unknownSubmissions.length) ||
-    (!verifiedStopped && ['parsing', 'planning', 'generating', 'assembling'].includes(record?.state ?? '')) ||
+    pendingVerification ||
+    activeProduction ||
     (!verifiedStopped && ['queued', 'running'].includes(String(job?.status ?? ''))) ||
     // ['active', 'stopping', 'reconcile_required'].includes(record?.control?.phase ?? '') ||
     // (record?.control?.phase === 'active' && !['done', 'failed'].includes(record.state)) ||
     (record?.control?.phase === 'active' && !['done', 'failed', 'blocked', 'canceled'].includes(record.state)) ||
-    ['stopping', 'reconcile_required'].includes(record?.control?.phase ?? '') ||
+    record?.control?.phase === 'stopping' ||
     Boolean(record?.control?.stopRequested && record.control.phase !== 'stopped')
   const backgroundProduction =
     !props.isStreaming &&
@@ -97,18 +124,26 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
   const blocked =
     !ready ||
     Boolean(error) ||
-    Boolean(record?.unknownSubmissions.length) ||
-    (!verifiedStopped && ['parsing', 'planning', 'generating', 'assembling'].includes(record?.state ?? '')) ||
+    pendingVerification ||
+    activeProduction ||
     (!verifiedStopped && ['queued', 'running'].includes(String(job?.status ?? '')))
   // MEA:composer-waiting 具体阻止原因透传，不再把查询失败/结果核实/后台制作都叫“资源准备中”。
   const blockedReasonOverride =
     !ready || Boolean(error)
-      ? t('agent.composer.send_blocked.resource_query_failed')
+      ? t('agent.composer.send_blocked.resource_query_failed', { defaultValue: t('common.loading') })
       : stopped && taskBusy && !stopFailed
-        ? t('agent.composer.send_blocked.result_verifying')
-        : backgroundProduction
-          ? t('agent.composer.send_blocked.background_producing')
-          : undefined
+        ? t('agent.composer.send_blocked.result_verifying', { defaultValue: t('industrial_video.task.pending') })
+        : pendingVerification
+          ? t('industrial_video.task.pending')
+          : backgroundProduction
+            ? t('agent.composer.send_blocked.background_producing', {
+                defaultValue: t(
+                  record?.state === 'assembling'
+                    ? 'industrial_video.generation.assembling'
+                    : 'industrial_video.generation.generating_shots'
+                )
+              })
+            : undefined
   return (
     // <AgentComposerSlot {...props} attachmentOnly sendDisabled={props.sendDisabled || props.isStreaming || blocked} />
     <div>
@@ -123,6 +158,19 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
         <p role="status" className="px-3 text-xs text-muted-foreground">
           任务已请求停止，正在核实服务端状态，暂不可发送。
         </p>
+      )}
+      {recheckAvailable && (
+        <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+          <p role="status">{t('industrial_video.task.pending')}</p>
+          <Button
+            className="pointer-events-auto"
+            variant="ghost"
+            size="sm"
+            disabled={rechecking}
+            onClick={() => void recheckFullScript()}>
+            {t('industrial_video.task.refresh')}
+          </Button>
+        </div>
       )}
       {/* 停止制作操作已移至现有成片进度区域。
       {backgroundProduction && !stopped && (

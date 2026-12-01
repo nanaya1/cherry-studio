@@ -13,6 +13,7 @@ import { application } from '@application'
 import { extractDocumentTextFromBytes } from '@main/ai/messages/attachmentTextExtraction'
 import { materializeNativeFilePart } from '@main/ai/messages/fileProcessor'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { agentSessionMessageService } from '@main/data/services/AgentSessionMessageService'
 import { agentSessionService } from '@main/data/services/AgentSessionService'
 import { agentWorkspaceService } from '@main/data/services/AgentWorkspaceService'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
@@ -379,6 +380,7 @@ export interface IndustrialVideoServiceDeps {
   /** Resolve the authenticated actor in the trusted main process. */
   getReviewActor: () => Promise<string | null>
   getModelExecutionId: (sessionId: string) => string | undefined
+  getLatestAssistantParts: (sessionId: string) => readonly CherryMessagePart[]
   getLocalReviewActor: () => string
   setLocalReviewActor: (actor: string) => void
   /** Trusted document → text extraction for non-text/non-media attachments (docx/pdf/…). */
@@ -438,6 +440,10 @@ export class IndustrialVideoService extends BaseService {
     getReviewActor: async () => (await application.get('EnterprisePlugin').auth.getValidSession())?.userId ?? null,
     getModelExecutionId: (sessionId) =>
       application.get('AgentSessionRuntimeService').getLiveAssistantMessageId(sessionId),
+    getLatestAssistantParts: (sessionId) =>
+      agentSessionMessageService
+        .listSessionMessages(sessionId, { limit: 2 })
+        .items.find((message) => message.role === 'assistant')?.data.parts ?? [],
     getLocalReviewActor: () => application.get('CacheService').getPersist('industrial_video.local_actor'),
     setLocalReviewActor: (actor) => application.get('CacheService').setPersist('industrial_video.local_actor', actor),
     extractDocumentText: (filename, base64) =>
@@ -924,14 +930,23 @@ export class IndustrialVideoService extends BaseService {
       record.control.epoch !== token.epoch ||
       record.control.phase !== 'active' ||
       record.control.stopRequested ||
-      record.jobId ||
-      // !['idle', 'done', 'failed'].includes(record.state) ||
-      (!['idle', 'done', 'failed'].includes(record.state) && !awaitingRevision) ||
-      this.hasUnresolvedSubmission(record)
+      record.jobId
     ) {
       return
     }
-    record.control = { ...record.control, phase: 'idle' }
+    // MEA:industrial-video 全文已确认或待核实时，回复结束后释放模型轮次。
+    const lastRound = record.rounds.at(-1)
+    const scriptSaved =
+      record.state === 'planning' && lastRound?.operation === 'full_script_task_submit' && lastRound.outcome === 'ok'
+    const pendingScript = record.unknownSubmissions.some((round) => round.operation === 'full_script_task_submit')
+    if (this.hasUnresolvedSubmission(record)) {
+      if (!pendingScript) return
+      record.control = { ...record.control, phase: 'reconcile_required' }
+    } else {
+      // !['idle', 'done', 'failed'].includes(record.state) ||
+      if (!['idle', 'done', 'failed'].includes(record.state) && !awaitingRevision && !scriptSaved) return
+      record.control = { ...record.control, phase: 'idle' }
+    }
     this.saveRecord(record)
   }
 
@@ -2583,6 +2598,13 @@ export class IndustrialVideoService extends BaseService {
       throw error
     }
     const client = this.createClient(this.requireConfig())
+    const unknownDetail = {
+      text: input.text,
+      expectedDocumentVersion: input.expectedDocumentVersion,
+      expectedInputFingerprint: input.expectedInputFingerprint,
+      expectedStoryboardSha256: input.expectedStoryboardSha256,
+      invalidReceipt: false
+    }
     try {
       const result = await this.guardWrite({
         sessionId: input.sessionId,
@@ -2591,43 +2613,49 @@ export class IndustrialVideoService extends BaseService {
         operation: 'full_script_task_submit',
         state: 'planning',
         gatedByActiveJob: true,
-        doCall: () =>
-          client.fullScriptTaskSubmit({
+        doCall: async () => {
+          const response = await client.fullScriptTaskSubmit({
             run: input.run,
             text: input.text,
             expected_document_version: input.expectedDocumentVersion,
             expected_input_fingerprint: input.expectedInputFingerprint,
             expected_storyboard_sha256: input.expectedStoryboardSha256
-          }),
+          })
+          if (!response.ok) return response
+          const { saved } = response.data
+          if (isRecordLike(saved) && saved.version === input.expectedDocumentVersion + 1) return response
+          unknownDetail.invalidReceipt = true
+          return {
+            ok: false,
+            requestId: response.requestId,
+            error: {
+              category: 'validation',
+              operation: 'full_script_task_submit',
+              requestId: response.requestId,
+              message: '服务端未返回有效的全文保存版本。',
+              outcomeUnknown: true
+            }
+          }
+        },
         onSuccess: () => ({ state: 'planning' }),
-        unknownDetail: {
-          text: input.text,
-          expectedDocumentVersion: input.expectedDocumentVersion,
-          expectedInputFingerprint: input.expectedInputFingerprint,
-          expectedStoryboardSha256: input.expectedStoryboardSha256
-        }
+        unknownDetail
       })
-      this.planningTasks.delete(key)
-      if (!isRecordLike(result.saved) || typeof result.saved.version !== 'number') {
-        throw new IpcError('IVIDEO_DOCUMENT_NOT_SAVED', '服务端未确认全文保存，不得标记已保存或推进分镜。')
-      }
       return result
     } catch (error) {
-      this.planningTasks.delete(key)
-      if (error instanceof IpcError && error.message.includes('待确认')) {
-        // 原逻辑仅 documentGet 丢弃结果；闭环：按服务端真实 document_get 落盘核对，
-        // 匹配则恢复成功并清除对应 unknown，不匹配/读失败保持未知禁止重发。
-        const reconciled = await this.reconcileSubmission({
-          sessionId: input.sessionId,
-          run: input.run,
-          operation: 'full_script_task_submit'
-        }).catch(() => ({ reconciled: false, document: undefined }))
+      if (error instanceof IpcError && isRecordLike(error.data) && error.data.outcomeUnknown === true) {
+        const reconciled = await this.withSessionLock(input.sessionId, () =>
+          this.reconcileSubmission({ sessionId: input.sessionId, run: input.run, operation: 'full_script_task_submit' })
+        )
         if (reconciled.reconciled) {
-          const doc = reconciled.document ?? { version: input.expectedDocumentVersion + 1 }
-          return { run: input.run, saved: doc, requires_human_confirmation: true }
+          return { run: input.run, saved: reconciled.document, requires_human_confirmation: true }
+        }
+        if (reconciled.notSaved) {
+          throw new IpcError('IVIDEO_DOCUMENT_NOT_SAVED', '已核实全文未保存。候选稿已保留，可在原任务中手动重试。')
         }
       }
       throw error
+    } finally {
+      this.planningTasks.delete(key)
     }
   }
 
@@ -2749,7 +2777,7 @@ export class IndustrialVideoService extends BaseService {
     sessionId: string
     run: string
     operation: 'full_script_task_submit' | 'storyboard_submit'
-  }): Promise<{ reconciled: boolean; document?: Record<string, unknown> }> {
+  }): Promise<{ reconciled: boolean; document?: Record<string, unknown>; notSaved?: boolean }> {
     const record = this.getRecord(input.sessionId)
     const pending = record?.unknownSubmissions.find(
       (round) => round.operation === input.operation && round.run === input.run
@@ -2767,6 +2795,22 @@ export class IndustrialVideoService extends BaseService {
         const serverSha = typeof doc.text_sha256 === 'string' ? doc.text_sha256 : ''
         // 正文核对：服务端返回 text_sha256 时比对 hash，否则退化为正文相等；版本必须恰好 +1。
         const bodyMatches = serverSha ? serverSha === sha256Hex(text) : doc.text === text
+        if (
+          detail.invalidReceipt === true &&
+          Number.isFinite(expectedVersion) &&
+          docVersion === expectedVersion &&
+          !bodyMatches &&
+          (serverSha || typeof doc.text === 'string')
+        ) {
+          this.appendRound(input.sessionId, { ...pending, at: Date.now(), outcome: 'error' }, { failedState: true })
+          this.clearUnknown(input.sessionId, pending)
+          const updated = this.getRecord(input.sessionId)
+          if (updated?.control?.phase === 'active' && !updated.control.stopRequested) {
+            updated.control = { ...updated.control, phase: 'idle' }
+            this.saveRecord(updated)
+          }
+          return { reconciled: false, notSaved: true }
+        }
         if (!(Number.isFinite(expectedVersion) && docVersion === expectedVersion + 1 && bodyMatches)) {
           return { reconciled: false }
         }
@@ -2821,6 +2865,76 @@ export class IndustrialVideoService extends BaseService {
     } catch {
       return { reconciled: false }
     }
+  }
+
+  async recheckFullScript(input: { sessionId: string }): Promise<{ resolved: boolean }> {
+    return this.withSessionLock(input.sessionId, async () => {
+      this.validateSession(input.sessionId)
+      const record = this.getRecord(input.sessionId)
+      if (!record?.run || this.deps.getModelExecutionId(input.sessionId)) return { resolved: false }
+
+      const { run } = record
+      const pending = record.unknownSubmissions.find(
+        (round) => round.operation === 'full_script_task_submit' && round.run === run
+      )
+      if (!pending) {
+        // MEA:industrial-video 旧版本先记成功再报回执错误，从已结束的工具消息恢复原稿和版本。
+        const last = record.rounds.at(-1)
+        if (
+          record.state !== 'planning' ||
+          record.control?.phase !== 'active' ||
+          record.unknownSubmissions.length ||
+          last?.operation !== 'full_script_task_submit' ||
+          last.outcome !== 'ok' ||
+          last.run !== run
+        ) {
+          return { resolved: false }
+        }
+        const tool = this.deps
+          .getLatestAssistantParts(input.sessionId)
+          .findLast(
+            (part) => part.type === 'dynamic-tool' && part.toolName.endsWith('__ivideo_full_script_task_submit')
+          )
+        if (
+          tool?.type !== 'dynamic-tool' ||
+          tool.state !== 'output-error' ||
+          !tool.errorText.includes('"IVIDEO_DOCUMENT_NOT_SAVED"') ||
+          !isRecordLike(tool.input) ||
+          tool.input.run !== run ||
+          typeof tool.input.text !== 'string' ||
+          typeof tool.input.expectedDocumentVersion !== 'number'
+        ) {
+          return { resolved: false }
+        }
+        const unknown: IndustrialVideoRound = {
+          ...last,
+          outcome: 'unknown',
+          at: Date.now(),
+          detail: {
+            text: tool.input.text,
+            expectedDocumentVersion: tool.input.expectedDocumentVersion,
+            invalidReceipt: true
+          }
+        }
+        this.appendRound(input.sessionId, unknown)
+        this.pushUnknownSubmission(input.sessionId, unknown)
+      }
+      const result = await this.reconcileSubmission({ ...input, run, operation: 'full_script_task_submit' })
+      const updated = this.getRecord(input.sessionId)
+      if (
+        updated?.control &&
+        !updated.control.stopRequested &&
+        ['active', 'reconcile_required'].includes(updated.control.phase) &&
+        !updated.jobId
+      ) {
+        updated.control = {
+          ...updated.control,
+          phase: this.hasUnresolvedSubmission(updated) ? 'reconcile_required' : 'idle'
+        }
+        this.saveRecord(updated)
+      }
+      return { resolved: result.reconciled || result.notSaved === true }
+    })
   }
 
   /** 将待确认记录标记为已确认成功：追加 ok 轮回、推进状态、清除仅对应 unknown。 */
