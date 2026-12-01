@@ -5,6 +5,13 @@
   --sidebar-glow-line: rgba(16, 185, 129, 0.5);
 }
 
+/* The global `.lucide` base rule pins icon color on the SVG itself, so row state
+   colors (hover/selected) never reach the glyph. Let icons follow the row color,
+   same as ShellNavigation.css does for app-shell navigation items. */
+.sidebar-theme .lucide:not(.lucide-custom) {
+  color: inherit;
+}
+
 .dark .sidebar-theme {
   --sidebar-active-bg: rgba(114, 255, 121, 0.05);
   --sidebar-active-border: rgba(114, 255, 121, 0.08);
