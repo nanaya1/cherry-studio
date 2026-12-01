@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { ApiImplementation } from '@shared/data/api/types'
+
 import { ApiServer } from '../ApiServer'
 
 const originalNodeEnv = process.env.NODE_ENV
@@ -167,6 +169,25 @@ describe('ApiServer.extractPathParams', () => {
       // `foo*` is not a param (no leading `:`) and must match literally.
       expect(extract('/foo*', '/foo*')).toEqual({})
       expect(extract('/foo*', '/foo/bar')).toBeNull()
+    })
+  })
+})
+
+describe('ApiServer lifecycle', () => {
+  it('creates an independent server for each data-space activation', async () => {
+    const first = ApiServer.initialize({
+      '/space': { GET: async () => ({ id: 'first' }) }
+    } as unknown as ApiImplementation)
+    const second = ApiServer.initialize({
+      '/space': { GET: async () => ({ id: 'second' }) }
+    } as unknown as ApiImplementation)
+
+    expect(second).not.toBe(first)
+    await expect(first.handleRequest({ id: 'first', method: 'GET', path: '/space' })).resolves.toMatchObject({
+      data: { id: 'first' }
+    })
+    await expect(second.handleRequest({ id: 'second', method: 'GET', path: '/space' })).resolves.toMatchObject({
+      data: { id: 'second' }
     })
   })
 })

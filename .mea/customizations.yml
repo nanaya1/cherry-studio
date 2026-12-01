@@ -467,6 +467,7 @@ customizations:
       - src/main/services/file/FileIntakeService.ts
       - src/main/ai/streamManager/AiStreamManager.ts
       - src/main/data/db/DbService.ts
+      - src/main/data/api/core/ApiServer.ts
       - src/main/enterprise/personalAccountLogin.ts
       - src/main/enterprise/personalAccountRuntime.ts
       - src/main/enterprise/personalModelSync.ts
@@ -502,6 +503,7 @@ customizations:
       - src/main/core/preboot/__tests__/personalProfileSelection.test.ts
       - src/main/core/preboot/__tests__/personalProfileSwitch.test.ts
       - src/main/core/application/__tests__/Application.shutdown.test.ts
+      - src/main/data/api/core/__tests__/ApiServer.test.ts
       - src/main/services/file/__tests__/fileIntake.test.ts
       - src/main/enterprise/__tests__/personalAccountLogin.test.ts
       - src/main/enterprise/__tests__/personalModelSync.test.ts
