@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@cherrystudio/ui'
 import { loggerService } from '@logger'
 import { ipcApi } from '@renderer/ipc'
 
@@ -16,7 +15,6 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
   const { t } = useTranslation()
   const { record, job, error, refresh } = useIndustrialVideoProduction(props.sessionId)
   const [ready, setReady] = useState(false)
-  const [rechecking, setRechecking] = useState(false)
   const stoppingSession = useRef<string | null>(null)
   const [stopState, setStopState] = useState<{ sessionId: string; stopping: boolean; failed: boolean } | null>(null)
   const taskStopping = stopState?.sessionId === props.sessionId && stopState.stopping
@@ -30,26 +28,6 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
   const verifiedStopped = record?.control?.phase === 'stopped'
   const pendingVerification =
     Boolean(record?.unknownSubmissions.length) || record?.control?.phase === 'reconcile_required'
-  const lastRound = record?.rounds?.at(-1)
-  const recheckAvailable =
-    !props.isStreaming &&
-    !record?.control?.stopRequested &&
-    (record?.unknownSubmissions.some((round) => round.operation === 'full_script_task_submit') ||
-      (record?.state === 'planning' &&
-        record.control?.phase === 'active' &&
-        lastRound?.operation === 'full_script_task_submit' &&
-        lastRound.outcome === 'ok'))
-  const recheckFullScript = async () => {
-    setRechecking(true)
-    try {
-      await ipcApi.request('industrial_video.recheck_full_script', { sessionId: props.sessionId })
-    } catch (cause) {
-      logger.error('核实全文保存结果失败', { sessionId: props.sessionId, error: cause })
-    } finally {
-      await refresh()
-      setRechecking(false)
-    }
-  }
   const activeProduction =
     !verifiedStopped &&
     (['parsing', 'generating', 'assembling'].includes(record?.state ?? '') ||
@@ -158,18 +136,6 @@ export default function IndustrialVideoAgentComposerSlot(props: ComponentProps<t
         <p role="status" className="px-3 text-xs text-muted-foreground">
           任务已请求停止，正在核实服务端状态，暂不可发送。
         </p>
-      )}
-      {recheckAvailable && (
-        <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-          <Button
-            className="pointer-events-auto"
-            variant="ghost"
-            size="sm"
-            disabled={rechecking}
-            onClick={() => void recheckFullScript()}>
-            {t('industrial_video.task.refresh')}
-          </Button>
-        </div>
       )}
       {/* 停止制作操作已移至现有成片进度区域。
       {backgroundProduction && !stopped && (

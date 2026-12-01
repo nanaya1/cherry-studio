@@ -168,7 +168,7 @@ describe('industrial video server execution guard', () => {
     expect(screen.queryByRole('button', { name: 'stop' })).not.toBeInTheDocument()
   })
 
-  it('全文待核实可手动刷新，核实失败并释放后允许继续原任务', async () => {
+  it('全文待核实期间拦住发送，核实未保存后允许继续原任务', async () => {
     state.record = {
       state: 'planning',
       unknownSubmissions: [{ operation: 'full_script_task_submit' }],
@@ -177,8 +177,7 @@ describe('industrial video server execution guard', () => {
     const { rerender } = render(<IndustrialVideoAgentComposerSlot {...baseProps} />)
     expect(screen.getByRole('button', { name: 'send' })).toBeDisabled()
     expect(screen.queryByText('industrial_video.task.pending', { selector: '[role="status"]' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'industrial_video.task.refresh' }))
-    expect(request).toHaveBeenCalledWith('industrial_video.recheck_full_script', { sessionId: baseProps.sessionId })
+    expect(screen.queryByRole('button', { name: 'industrial_video.task.refresh' })).not.toBeInTheDocument()
     state.record = { state: 'failed', unknownSubmissions: [], control: { phase: 'idle', stopRequested: false } }
     rerender(<IndustrialVideoAgentComposerSlot {...baseProps} />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'send' })).toBeEnabled())
