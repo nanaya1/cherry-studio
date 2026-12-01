@@ -169,7 +169,7 @@ describe('ShellTabBarActions', () => {
   })
 
   it.each([
-    [210, false],
+    [280, false],
     [50, true],
     [0, false]
   ])('shows the tab bar search on macOS only for the icon sidebar (%spx)', (sidebarWidth, shouldShow) => {

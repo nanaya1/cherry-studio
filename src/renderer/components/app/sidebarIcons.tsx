@@ -1,10 +1,9 @@
 import type { LucideProps } from 'lucide-react'
 import {
+  BookOpen,
   BotMessageSquare,
   Clock,
   Code,
-  Database,
-  FileSearch,
   FileText,
   Folder,
   Icon,
@@ -38,14 +37,14 @@ export const SIDEBAR_ICON_COMPONENTS = {
   paintings: Palette,
   translate: Languages,
   mini_app: LayoutGrid,
-  knowledge: FileSearch,
+  knowledge: BookOpen,
   files: Folder,
   code_tools: CodeMateIcon,
   notes: NotepadText
 } satisfies Record<SidebarAppId, SidebarIconComponent>
 
 const RESOURCE_ICON_COMPONENTS = {
-  knowledgeBase: Database,
+  knowledgeBase: BookOpen,
   topic: MessagesSquare,
   agentSession: BotMessageSquare,
   fileEntry: FileText,
@@ -63,12 +62,8 @@ const FILLED_PATHS: Partial<Record<SidebarGlyph, string>> = {
   code_tools: 'M7.1 5.1 8.9 6.9 3.8 12l5.1 5.1-1.8 1.8L.2 12Z M16.9 5.1 23.8 12l-6.9 6.9-1.8-1.8 5.1-5.1-5.1-5.1Z',
   paintings:
     'M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8Z M12 6.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M16 10.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M5 12.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M7 7.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0',
-  knowledge:
-    'M6 2h7v5a2 2 0 0 0 2 2h5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-.897a5.2 5.2 0 0 0 2.776-.216l.668.669a2.2 2.2 0 0 0 3.112-3.112l-.669-.668A5.2 5.2 0 0 0 4 8.897V4a2 2 0 0 1 2-2Z M15 2l5 5h-5Z M8.192 16.061l1.374 1.373a.8.8 0 0 1-1.132 1.132l-1.373-1.374a3.8 3.8 0 1 1 1.131-1.131Z',
   notes:
     'M6 4h1V2h2v2h2V2h2v2h2V2h2v2h1a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M8 9v2h6V9Z M8 13v2h8v-2Z M8 17v2h5v-2Z',
-  knowledgeBase:
-    'M21 5a9 3 0 1 1-18 0 9 3 0 1 1 18 0Z M3 8c4 2.4 14 2.4 18 0v4c0 4-18 4-18 0Z M3 15c4 2.4 14 2.4 18 0v4c0 4-18 4-18 0Z',
   topic:
     'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2Z M16 9h4a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-3h2a4 4 0 0 0 4-4Z',
   agentSession:

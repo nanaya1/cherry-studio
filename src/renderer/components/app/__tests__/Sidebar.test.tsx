@@ -351,6 +351,7 @@ vi.mock('react-i18next', () => ({
       if (key === 'launchpad.favorites') return 'Favorites'
       if (key === 'title.launchpad') return 'Launchpad'
       if (key === 'settings.scheduledTasks.title') return 'Scheduled Tasks'
+      if (key === 'knowledge.title') return 'Knowledge Base'
       if (key === 'workspace.newTask.title') return 'New task'
       if (key === 'workspace.resources.title') return 'Resource Center'
       if (key === 'workspace.skillsConnectors.title') return 'Skills & Connectors'
@@ -472,7 +473,8 @@ describe('app Sidebar', () => {
       'New task',
       'workspace.toolbox.title',
       'Skills & Connectors',
-      'Scheduled Tasks'
+      'Scheduled Tasks',
+      'Knowledge Base'
     ])
     expect(getSidebarProps().navigationEntries?.every((entry) => entry.presentation === undefined)).toBe(true)
     expect(getSidebarProps().sections?.map((section) => section.label)).toEqual(['Conversations', 'Tasks'])
@@ -481,7 +483,7 @@ describe('app Sidebar', () => {
     expect(mocks.setSidebarFavorites).not.toHaveBeenCalled()
   })
 
-  it('aggregates Resource Center and translate/paintings/knowledge entries in the More menu', () => {
+  it('aggregates Resource Center and translate/paintings entries in the More menu', () => {
     mocks.sidebarFavorites = [
       appFavorite('agents'),
       appFavorite('translate'),
@@ -497,8 +499,7 @@ describe('app Sidebar', () => {
     expect(moreMenu?.entries.map((entry) => entry.key)).toEqual([
       'workspace:resources',
       'app:translate',
-      'app:paintings',
-      'app:knowledge'
+      'app:paintings'
     ])
     act(() => moreMenu?.entries[0].onOpen())
     expect(mocks.updateTab).toHaveBeenCalledWith('chat', {
@@ -626,7 +627,7 @@ describe('app Sidebar', () => {
 
   it('moves search and sidebar collapse actions into the macOS sidebar title bar', () => {
     mocks.platformState.isMac = true
-    mocks.sidebarWidth = 210
+    mocks.sidebarWidth = 280
     render(<Sidebar showTitleBar />)
 
     expect(screen.getByTestId('sidebar-title-bar-actions')).toBeInTheDocument()
@@ -639,7 +640,7 @@ describe('app Sidebar', () => {
   })
 
   it('keeps only the collapse button in the non-macOS full sidebar title bar', () => {
-    mocks.sidebarWidth = 210
+    mocks.sidebarWidth = 280
     render(<Sidebar showTitleBar />)
 
     expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument()

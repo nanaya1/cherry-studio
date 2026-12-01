@@ -1,7 +1,7 @@
 import {
+  BookOpen,
   Code,
   Clock,
-  FileSearch,
   Folder,
   Globe,
   Languages,
@@ -34,7 +34,7 @@ export const ROUTE_ICONS: Record<string, IconComponent> = {
   '/app/translate': Languages,
   '/app/mini-app': LayoutGrid,
   '/app/launchpad': Rocket,
-  '/app/knowledge': FileSearch,
+  '/app/knowledge': BookOpen,
   '/app/file-preview': ScanSearch,
   '/app/files': Folder,
   '/app/code': Code,

@@ -1,5 +1,5 @@
 import { arrayMove } from '@dnd-kit/sortable'
-import { CalendarClock, Plus, Puzzle, Shapes, Wrench } from 'lucide-react'
+import { AlarmClockCheck, BookOpen, MessageCirclePlus, Puzzle, Shapes, Wrench } from 'lucide-react'
 import type { ReactElement, Ref } from 'react'
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -419,7 +419,7 @@ export default function Sidebar({
       {
         key: 'workspace:new-task',
         label: t('workspace.newTask.title'),
-        renderIcon: (size: number) => <Plus size={size} />,
+        renderIcon: (size: number) => <MessageCirclePlus size={size} />,
         isActive: () => pathname.startsWith('/app/new-task'),
         onOpen: () => navigateRouteTab('/app/new-task', t('workspace.newTask.title'))
       },
@@ -440,9 +440,16 @@ export default function Sidebar({
       {
         key: 'workspace:scheduled-tasks',
         label: t('settings.scheduledTasks.title'),
-        renderIcon: (size: number) => <CalendarClock size={size} />,
+        renderIcon: (size: number) => <AlarmClockCheck size={size} />,
         isActive: () => pathname.startsWith('/app/scheduled-tasks'),
         onOpen: () => navigateRouteTab('/app/scheduled-tasks', t('settings.scheduledTasks.title'))
+      },
+      {
+        key: 'workspace:knowledge',
+        label: t('knowledge.title'),
+        renderIcon: (size: number) => <BookOpen size={size} />,
+        isActive: () => pathname.startsWith('/app/knowledge'),
+        onOpen: () => navigateRouteTab('/app/knowledge', t('knowledge.title'))
       }
     ],
     [navigateRouteTab, pathname, t]
@@ -535,7 +542,7 @@ export default function Sidebar({
   )
 
   // "More" panel entries: Resource Center plus the pinned built-in apps that route
-  // to their own pages (translate / paintings / knowledge). Entity favorites
+  // to their own pages (translate / paintings). Entity favorites
   // (agents / assistants) and mini apps stay in the icon-rail favorites list.
   const moreMenuEntries = useMemo(() => {
     const resourcesEntry: ResolvedSidebarEntry = {
@@ -548,7 +555,7 @@ export default function Sidebar({
     const byKey = new Map(entries.map((entry) => [entry.key, entry]))
     const pickApp = (id: SidebarAppId) => byKey.get(`app:${id}`) ?? null
 
-    return [resourcesEntry, pickApp('translate'), pickApp('paintings'), pickApp('knowledge')].filter(
+    return [resourcesEntry, pickApp('translate'), pickApp('paintings')].filter(
       (entry): entry is ResolvedSidebarEntry => entry !== null
     )
   }, [entries, navigateRouteTab, pathname, t])

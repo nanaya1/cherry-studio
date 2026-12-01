@@ -450,7 +450,7 @@ describe('AppShell', () => {
   })
 
   it.each([
-    [210, 'justify-between'],
+    [280, 'justify-between'],
     [50, 'justify-center']
   ])('keeps the Windows sidebar collapse action in the window title bar at width %i', (width, alignment) => {
     MockUseCacheUtils.setPersistCacheValue('ui.sidebar.width', width)
@@ -468,7 +468,7 @@ describe('AppShell', () => {
     expect(tabBar).toContainElement(actions)
     expect(sidebar).not.toContainElement(actions)
 
-    if (width === 210) {
+    if (width === 280) {
       const identity = screen.getByTestId('sidebar-title-bar-identity')
       expect(actions).toContainElement(identity)
       expect(Array.from(actions.children)).toEqual([identity, collapseButton])
@@ -532,7 +532,7 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show Sidebar' }))
 
-    expect(MockUseCacheUtils.getPersistCacheValue('ui.sidebar.width')).toBe(210)
+    expect(MockUseCacheUtils.getPersistCacheValue('ui.sidebar.width')).toBe(280)
 
     view.rerender(<AppShell />)
     expect(screen.queryByTestId('collapsed-sidebar-title-bar-actions')).toBeNull()
@@ -560,7 +560,7 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show Sidebar' }))
 
     expect(mocks.showSearchPopup).toHaveBeenCalledOnce()
-    expect(MockUseCacheUtils.getPersistCacheValue('ui.sidebar.width')).toBe(210)
+    expect(MockUseCacheUtils.getPersistCacheValue('ui.sidebar.width')).toBe(280)
 
     view.rerender(<AppShell />)
     expect(screen.getByTestId('sidebar')).toBeInTheDocument()
