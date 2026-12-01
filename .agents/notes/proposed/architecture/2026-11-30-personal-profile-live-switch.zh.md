@@ -30,7 +30,13 @@ Status: proposed
 4. 目标启动或选择写入失败时，释放目标环境，使用保留的选择和凭据重建源环境。提交前暂存凭据变更，提交后的处理可重复执行。回退完成前保留源凭据，退出提交后清理旧凭据。原子写入的空间选择是提交标记。进程中断后，标记变更前启动源空间，变更后启动目标并完成清理。 [选择持久化](../../../../src/main/core/preboot/personalProfileSelection.ts)
 5. 关停超时意味着旧环境可能还在写入。确认关停完成前保持数据入口关闭。无法安全自动恢复时，在进程持有的窗口提供重试和重启。重试在启动任一环境前重新确认关停结果。
 
-macOS ARM64 探针使用了本地 MEA Cowork 2.2.3 打包副本、测试入口和 Electron 45.2.2。将 `sessionData` 固定在基础数据目录后，`session.fromPath()` 可以直接打开访客根目录和账号目录。两轮验证包含一次冷启动，主窗口和 WebView 会话均读到了预期的 Cookie、localStorage 和 IndexedDB 值。测试包使用临时签名，Cookie 加密开关处于关闭状态。Windows 和正式签名发行包仍需验证。 [打包存储探针](../../../../scripts/packaging/profile-storage-probe/main.cjs)
+macOS ARM64 探针使用了本地 MEA Cowork 2.2.3 打包副本、测试入口和 Electron 45.2.2。将 `sessionData` 固定在基础数据目录后，`session.fromPath()` 可以直接打开访客根目录和账号目录。两轮验证包含一次冷启动，主窗口和 WebView 会话均读到了预期的 Cookie、localStorage 和 IndexedDB 值。测试包使用临时签名，Cookie 加密开关处于关闭状态。正式签名发行包仍需验证。 [打包存储探针](../../../../scripts/packaging/profile-storage-probe/main.cjs)
+
+Windows 11 x64 探针在提交 `d7c2d9e82c` 上通过，使用锁定的 Electron 45.2.2 和探针 `app.asar`。六次数据写入和对照运行均成功。两轮验证进程 PID 分别为 580 和 32980，「访客 → A → 访客 → B → 访客」每轮十项检查均通过。专用包未签名，Cookie 加密关闭。机器缺少 ATL C++ 工具，产品打包在编译语音辅助程序时中止。这些结果支持实现沿用现有 Chromium 布局。正式签名产品包与完整 AC2 仍需在发布前验收。
+
+### 首个实现层
+
+抽出可重新启动的数据空间生命周期，先保留现有启动入口和账号流程。Electron 信号、退出和窗口事件在每个进程只注册一次。保留关停顺序，窗口先保存状态，缓存随后落盘，SQLite 在销毁阶段关闭。先验证同一进程的两次激活使用不同路径，以及关停不完整时无法启动第二套环境。再将 IPC 发送方、后台回调、模型同步和组织状态绑定到各自发起运行的环境，之后启用新的账号流程。 [窗口关停](../../../../src/main/core/window/WindowManager.ts) · [数据库关停](../../../../src/main/data/db/DbService.ts)
 
 ### 交付顺序
 
