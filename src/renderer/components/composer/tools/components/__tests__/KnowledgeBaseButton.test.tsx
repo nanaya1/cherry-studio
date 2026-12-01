@@ -38,7 +38,7 @@ vi.mock('@renderer/services/mainWindowNavigation', () => ({
 
 vi.mock('lucide-react', async (importOriginal) => ({
   ...(await importOriginal<typeof LucideReact>()),
-  FileSearch: () => <span data-testid="file-search-icon" />
+  BookOpen: () => <span data-testid="book-open-icon" />
 }))
 
 vi.mock('react-i18next', () => ({

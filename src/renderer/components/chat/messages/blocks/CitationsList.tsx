@@ -1,4 +1,4 @@
-import { FileSearch } from 'lucide-react'
+import { BookOpen } from 'lucide-react'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -42,7 +42,7 @@ const CitationsList: React.FC<CitationsListProps> = ({ citations }) => {
               {citation.type === 'websearch' && hostname ? (
                 <Favicon hostname={hostname} alt={citation.title || ''} />
               ) : (
-                <FileSearch size={12} strokeWidth={2} />
+                <BookOpen size={12} strokeWidth={2} />
               )}
             </div>
           )

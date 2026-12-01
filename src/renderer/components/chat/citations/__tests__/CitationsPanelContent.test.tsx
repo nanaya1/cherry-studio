@@ -66,9 +66,9 @@ vi.mock('@renderer/components/SelectionContextMenu', () => ({
 }))
 
 vi.mock('lucide-react', () => ({
+  BookOpen: () => <span>book</span>,
   Check: () => <span>check</span>,
-  Copy: () => <span>copy</span>,
-  FileSearch: () => <span>file</span>
+  Copy: () => <span>copy</span>
 }))
 
 vi.mock('react-i18next', () => ({

@@ -6,7 +6,7 @@
  * document title and the matched snippet.
  */
 
-import { FileSearch } from 'lucide-react'
+import { BookOpen } from 'lucide-react'
 import React from 'react'
 
 import SelectionContextMenu from '@renderer/components/SelectionContextMenu'
@@ -32,7 +32,7 @@ export const KnowledgeCitationCard: React.FC<{ citation: Citation; actions?: Cit
     <SelectionContextMenu openBrowserUrl={actions?.openBrowserUrl ?? providerActions?.openBrowserUrl}>
       <div className="group relative flex w-full flex-col py-3 transition-all duration-300">
         <div className="relative mb-1.5 flex w-full flex-row items-center gap-2">
-          {citation.showFavicon && <FileSearch width={16} />}
+          {citation.showFavicon && <BookOpen width={16} />}
           {citation.url ? (
             <a
               className="flex-1 text-sm leading-[1.6] text-nowrap text-foreground no-underline"
@@ -72,7 +72,7 @@ export const KnowledgeCitationHoverContent: React.FC<{ citation: KnowledgeCitati
     <div style={{ userSelect: 'text' }}>
       {title && (
         <div className="mb-2 flex items-center gap-2">
-          <FileSearch size={16} className="text-muted-foreground shrink-0" />
+          <BookOpen size={16} className="text-muted-foreground shrink-0" />
           <div
             className="overflow-hidden text-sm leading-[1.4] text-ellipsis whitespace-nowrap text-foreground"
             role="heading"

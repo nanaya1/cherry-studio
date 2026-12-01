@@ -1,4 +1,4 @@
-import { FileSearch, Settings2 } from 'lucide-react'
+import { BookOpen, Settings2 } from 'lucide-react'
 import type { FC } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -142,7 +142,7 @@ const useKnowledgeBaseToolController = ({
       ),
       description: tRef.current('library.config.knowledge.doc_count', { count: base.itemCount ?? 0 }),
       filterText: [base.name, base.id].join(' '),
-      icon: <FileSearch />,
+      icon: <BookOpen />,
       suffix: tRef.current('chat.input.knowledge_base'),
       isSelected: selectedBaseIds.has(base.id),
       action: ({ context, inputAdapter, item }) => {

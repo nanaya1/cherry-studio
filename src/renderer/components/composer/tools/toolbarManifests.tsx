@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { FileSearch, Globe, Image, Mic, Paperclip, Pointer, Zap } from 'lucide-react'
+import { BookOpen, Globe, Image, Mic, Paperclip, Pointer, Zap } from 'lucide-react'
 
 import { type ComposerToolScope, type ToolComposerToolbarContribution, TopicType } from './types'
 
@@ -63,7 +63,7 @@ export const KNOWLEDGE_BASE_TOOLBAR_MANIFEST: ComposerToolbarManifestDefinition 
     id: 'knowledge-base',
     kind: 'panel',
     order: 40,
-    icon: <FileSearch />
+    icon: <BookOpen />
   },
   label: (t) => t('chat.input.knowledge_base'),
   visibleInScopes: [TopicType.Chat, TopicType.Session]

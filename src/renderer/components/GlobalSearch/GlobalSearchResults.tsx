@@ -1,9 +1,9 @@
 import {
   ArrowRight,
+  BookOpen,
   Bot,
   ChevronDown,
   Clock3,
-  FileSearch,
   MessageSquare,
   MousePointerClick,
   Sparkles
@@ -35,7 +35,7 @@ const RESULT_ICONS: Record<EntitySearchItem['type'], typeof MessageSquare> = {
   session: MousePointerClick,
   assistant: Sparkles,
   agent: Bot,
-  'knowledge-base': FileSearch
+  'knowledge-base': BookOpen
 }
 
 const RECENT_ICONS = {

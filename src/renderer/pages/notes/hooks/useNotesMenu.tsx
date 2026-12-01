@@ -1,4 +1,4 @@
-import { Edit3, FilePlus, FileSearch, Folder, FolderOpen, Sparkles, Star, StarOff, UploadIcon } from 'lucide-react'
+import { BookOpen, Edit3, FilePlus, Folder, FolderOpen, Sparkles, Star, StarOff, UploadIcon } from 'lucide-react'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -195,7 +195,7 @@ export const useNotesMenu = ({
             type: 'item',
             id: 'notes.export-knowledge',
             label: t('notes.export_knowledge'),
-            icon: <FileSearch size={14} />,
+            icon: <BookOpen size={14} />,
             onSelect: () => void handleExportKnowledge(node)
           }
         )
