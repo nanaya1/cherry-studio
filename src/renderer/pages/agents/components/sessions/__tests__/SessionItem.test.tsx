@@ -129,6 +129,30 @@ sessionMenuActions.exportMenuOptions = {
 }
 
 describe('SessionItem', () => {
+  it('shows the video task icon when generic session icons are hidden', () => {
+    const Provider = ResourceList.Provider<AgentSessionEntity>
+    const row = (item: AgentSessionEntity) => (
+      <Provider items={[item]}>
+        <SessionHoverPreviewGroup>
+          <SessionItem
+            session={item}
+            sessionMenuActions={sessionMenuActions}
+            reserveLeadingIconSlot={false}
+            onDelete={vi.fn()}
+            onOpenRenameDialog={vi.fn()}
+            onPress={vi.fn()}
+          />
+        </SessionHoverPreviewGroup>
+      </Provider>
+    )
+
+    const { rerender } = render(row({ ...session, featureKind: 'general' }))
+    expect(screen.queryByRole('img', { name: 'industrial_video.title' })).not.toBeInTheDocument()
+
+    rerender(row({ ...session, featureKind: 'industrial-video' }))
+    expect(screen.getByRole('img', { name: 'industrial_video.title' })).toBeVisible()
+  })
+
   it('shows the number shortcut in place of the stream status until the hint clears', () => {
     using statusSpy = vi.spyOn(topicStreamStatus, 'useTopicStreamStatus')
     statusSpy.mockReturnValue({

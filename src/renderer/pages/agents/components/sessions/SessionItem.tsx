@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { Archive, Folder, PinIcon } from 'lucide-react'
+import { Archive, Folder, PinIcon, Video } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { memo, useCallback, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -106,7 +106,8 @@ const SessionItem = ({
     isPending: isStreamPending,
     markSeen
   } = useTopicStreamStatus(topicId)
-  const channelIcon = getChannelTypeIcon(channelType)
+  const isIndustrialVideo = session.featureKind === 'industrial-video'
+  const channelIcon = isIndustrialVideo ? undefined : getChannelTypeIcon(channelType)
   const isActive = rowState.selected
   const sessionName = !session.isNameManuallyEdited && !session.name.trim() ? t('agent.session.new') : session.name
   const nameAnimationClassName = isRenaming ? 'animation-shimmer' : isNewlyRenamed ? 'animation-reveal' : ''
@@ -154,7 +155,8 @@ const SessionItem = ({
           : null
   const showStreamIndicator = !shortcutHint && conversationRowStatus !== null && conversationRowStatus !== 'approval'
   const showPinAction = !rowState.renaming && !!onTogglePin
-  const showLeadingSlot = reserveLeadingIconSlot || !!channelIcon
+  // MEA:industrial-video 任务类型标识在关闭普通会话图标时仍然显示。
+  const showLeadingSlot = isIndustrialVideo || reserveLeadingIconSlot || !!channelIcon
   const startInlineEdit = useCallback(() => actions.startRename(session.id), [actions, session.id])
   const startMenuEdit = useCallback(() => onOpenRenameDialog(session), [onOpenRenameDialog, session])
   const handleDelete = useCallback(() => onDelete(session.id), [onDelete, session.id])
@@ -293,6 +295,9 @@ const SessionItem = ({
       onAuxClick={handleAuxClick}>
       {showLeadingSlot && (
         <ResourceList.ItemLeadingSlot className={cn('relative', !rowState.renaming && channelIcon && 'rounded-sm')}>
+          {isIndustrialVideo && !rowState.renaming && (
+            <Video role="img" aria-label={t('industrial_video.title')} size={14} />
+          )}
           {!rowState.renaming && channelIcon ? (
             <img
               src={channelIcon}
