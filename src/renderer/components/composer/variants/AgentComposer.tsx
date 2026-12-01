@@ -204,6 +204,8 @@ type Props = {
   resolvedModel: Model | undefined
   resolvedWorkspaceWarning: string | null
   externalContextControls?: boolean
+  attachmentOnly?: boolean
+  blockedReasonOverride?: string
   sendMessage: (message?: { text: string }, options?: AgentComposerSendOptions) => Promise<boolean | void>
   stop: () => Promise<void>
   onCreateEmptySession?: () => void | Promise<unknown>
@@ -241,6 +243,8 @@ const AgentComposerRoot = ({
   resolvedAgent,
   resolvedModel,
   resolvedWorkspaceWarning,
+  attachmentOnly,
+  blockedReasonOverride,
   sendMessage,
   stop,
   onCreateEmptySession,
@@ -422,6 +426,8 @@ const AgentComposerRoot = ({
         isStreaming={isStreaming}
         messages={messages}
         sendDisabled={sendDisabled}
+        attachmentOnly={attachmentOnly}
+        blockedReasonOverride={blockedReasonOverride}
         compactWhenSingleLine={compactWhenSingleLine}
         previewInputFile={previewInputFile}
         launchOptions={launchOptions}
@@ -471,6 +477,8 @@ interface InnerProps {
   isStreaming: boolean
   messages?: readonly CherryUIMessage[]
   sendDisabled: boolean
+  attachmentOnly?: boolean
+  blockedReasonOverride?: string
   compactWhenSingleLine: boolean
   previewInputFile?: ComposerInputFilePreviewAction
   launchOptions?: AgentComposerLaunchOptions
@@ -556,6 +564,8 @@ const AgentComposerInner = ({
   isStreaming,
   messages,
   sendDisabled,
+  attachmentOnly,
+  blockedReasonOverride,
   compactWhenSingleLine,
   previewInputFile,
   launchOptions,
@@ -604,7 +614,10 @@ const AgentComposerInner = ({
     () => pinnedToolIds.map((id) => (id === 'skills' ? AGENT_SKILLS_LAUNCHER_ID : id)),
     [pinnedToolIds]
   )
-  const configuredReasoningEffort = agent?.configuration?.reasoning_effort ?? 'default'
+  const [industrialReasoning, setIndustrialReasoning] = useState<ThinkingOption>('default')
+  const configuredReasoningEffort = attachmentOnly
+    ? industrialReasoning
+    : (agent?.configuration?.reasoning_effort ?? 'default')
   const canonicalReasoningEffort = model
     ? (resolveReasoningEffortForModel(model, configuredReasoningEffort) ?? 'default')
     : configuredReasoningEffort
@@ -1176,6 +1189,10 @@ const AgentComposerInner = ({
   const toolsSession = sessionData
   const handleReasoningEffortChange = useCallback(
     (option: ThinkingOption) => {
+      if (attachmentOnly) {
+        setIndustrialReasoning(option)
+        return
+      }
       if (!agent) return
 
       const canonicalAtMutationStart = canonicalReasoningEffort
@@ -1220,7 +1237,7 @@ const AgentComposerInner = ({
         )
       })
     },
-    [agent, canonicalReasoningEffort, model?.id, updateAgent]
+    [agent, attachmentOnly, canonicalReasoningEffort, model?.id, updateAgent]
   )
   const handleServiceTierChange = useCallback(
     (tier: ServiceTierSelection) => {
@@ -1788,7 +1805,8 @@ const AgentComposerInner = ({
             (text.trim().length === 0 && files.length === 0 && selectedSkills.length === 0)
           }
           sendBlockedReason={
-            sendDisabled || isDirectSending || hasPendingReference ? t('common.loading') : missingModelMessage
+            blockedReasonOverride ??
+            (sendDisabled || isDirectSending || hasPendingReference ? t('common.loading') : missingModelMessage)
           }
           isLoading={isStreaming}
           onSendDraft={handleSendDraft}

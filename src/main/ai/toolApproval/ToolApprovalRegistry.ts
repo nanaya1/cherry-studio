@@ -25,12 +25,18 @@ type PendingApproval = {
   toolName: string
   originalInput: Record<string, unknown>
   presentation: 'stream' | 'message' | 'application'
+  trustedContext?: {
+    kind: 'industrial-video-review'
+    executionEpoch: number
+    run: string
+    reviewVersion: string
+  }
   resolve: (decision: DispatchDecision) => void
   signal?: AbortSignal
   abortListener?: () => void
 }
 
-type ApprovalRegistration = Pick<PendingApproval, 'sessionId' | 'toolCallId' | 'presentation'>
+type ApprovalRegistration = Pick<PendingApproval, 'sessionId' | 'toolCallId' | 'presentation' | 'trustedContext'>
 type PendingApprovalRegistration = Omit<PendingApproval, 'abortListener' | 'presentation'> & {
   presentation?: PendingApproval['presentation']
 }
@@ -96,7 +102,8 @@ class ToolApprovalRegistry {
     return {
       sessionId: entry.sessionId,
       toolCallId: entry.toolCallId,
-      presentation: entry.presentation
+      presentation: entry.presentation,
+      ...(entry.trustedContext && { trustedContext: entry.trustedContext })
     }
   }
 

@@ -122,6 +122,9 @@ function builtinRolePredicate(builtinRole: string): SQL {
 // Keep legacy feedback conversations addressable by ID without exposing the retired Agent in the library.
 const notRetiredSupportAgent: SQL = sql`NOT coalesce(${builtinRolePredicate(BUILTIN_AGENT_ROLE.SUPPORT)}, false)`
 
+const INDUSTRIAL_VIDEO_AGENT_ID = 'mea-industrial-video'
+const notIndustrialVideoAgent = sql`coalesce(json_extract(${agentsTable.configuration}, '$.internal_kind'), '') <> 'industrial-video'`
+
 function buildAgentSearchPredicate(search: string): SQL {
   const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`
   const nameMatch = sql`${agentsTable.name} LIKE ${pattern} ESCAPE '\\'`
@@ -195,7 +198,7 @@ function applyAgentConfigurationPatch(
       : {}
 
   for (const [key, value] of Object.entries(patch ?? {})) {
-    if (key === 'builtin_role') continue
+    if (key === 'builtin_role' || key === 'internal_kind') continue
     if (value === undefined) {
       delete next[key]
     } else {
@@ -418,6 +421,9 @@ export class AgentService {
         'configuration.builtin_role is reserved for system agents'
       )
     }
+    if (id === INDUSTRIAL_VIDEO_AGENT_ID || req.configuration?.internal_kind === 'industrial-video') {
+      throw DataApiErrorFactory.invalidOperation('create agent', 'Industrial Video is a reserved Agent')
+    }
     const mcps = req.mcps ?? []
     const knowledgeBaseIds = req.knowledgeBaseIds ?? []
     // Split remote `remote:*` bindings out so they land in the remote table and
@@ -520,6 +526,31 @@ export class AgentService {
       ? (modelService.getNamesByUniqueIdsTx(tx, [agent.model]).get(agent.model) ?? null)
       : null
     return { agent, modelName }
+  }
+
+  ensureIndustrialVideoAgentTx(tx: DbOrTx): { id: string; created: boolean } {
+    const id = INDUSTRIAL_VIDEO_AGENT_ID
+    const existing = tx.select().from(agentsTable).where(eq(agentsTable.id, id)).get()
+    if (existing) {
+      if (existing.configuration.internal_kind !== 'industrial-video' || existing.type !== 'claude-code') {
+        throw DataApiErrorFactory.invalidOperation(
+          'create industrial video session',
+          'Reserved Agent identity is in use'
+        )
+      }
+      const restored = existing.deletedAt != null
+      if (restored) tx.update(agentsTable).set({ deletedAt: null }).where(eq(agentsTable.id, id)).run()
+      return { id, created: restored }
+    }
+
+    this.createAgentTx(tx, id, {
+      id,
+      type: 'claude-code',
+      name: 'Industrial Video',
+      instructions: '',
+      configuration: { internal_kind: 'industrial-video', heartbeat_enabled: false }
+    })
+    return { id, created: true }
   }
 
   /**
@@ -727,6 +758,7 @@ export class AgentService {
       options.inTrash === true ? isNotNull(agentsTable.deletedAt) : isNull(agentsTable.deletedAt),
       notDoctorAgent
     ]
+    if (!options.ids) conditions.push(notIndustrialVideoAgent)
     if (options.builtinRole !== BUILTIN_AGENT_ROLE.SUPPORT) conditions.push(notRetiredSupportAgent)
     if (options.ids) conditions.push(inArray(agentsTable.id, options.ids))
     if (options.builtinRole) conditions.push(builtinRolePredicate(options.builtinRole))
@@ -812,6 +844,7 @@ export class AgentService {
       isNull(agentsTable.deletedAt),
       notDoctorAgent,
       notRetiredSupportAgent,
+      notIndustrialVideoAgent,
       buildAgentSearchPredicate(options.q)
     ]
     if (options.updatedAtFrom !== undefined) {
@@ -903,6 +936,12 @@ export class AgentService {
           }
 
           const configurationPatch = updates.configuration
+          if (
+            configurationPatch?.internal_kind === 'industrial-video' &&
+            current.configuration.internal_kind !== 'industrial-video'
+          ) {
+            throw DataApiErrorFactory.invalidOperation('update agent', 'Industrial Video is a reserved Agent')
+          }
           if (configurationPatch && Object.hasOwn(configurationPatch, 'excluded_mcp_server_ids')) {
             throw DataApiErrorFactory.invalidOperation(
               'update agent',

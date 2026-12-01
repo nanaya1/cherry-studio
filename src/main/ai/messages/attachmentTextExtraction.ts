@@ -38,7 +38,14 @@ export function noExtractableTextNote(filename: string): string {
 
 async function extract(entryId: FileEntryId, ext: string, signal?: AbortSignal): Promise<string | null> {
   const { content } = await application.get('FileManager').read(entryId, { encoding: 'binary' })
+  return extractBytes(content, ext, signal)
+}
 
+export function extractDocumentTextFromBytes(base64: string, ext: string): Promise<string | null> {
+  return extractBytes(Uint8Array.from(Buffer.from(base64, 'base64')), ext)
+}
+
+async function extractBytes(content: Uint8Array, ext: string, signal?: AbortSignal): Promise<string | null> {
   if (ext === 'pdf') return (await extractPdfText(content)).trim()
 
   if (ext === 'doc') return extractLegacyDocText(Buffer.from(content))

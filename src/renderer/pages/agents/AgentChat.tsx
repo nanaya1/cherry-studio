@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Checkbox, ConfirmDialog } from '@cherrystudio/ui'
@@ -645,6 +645,9 @@ interface AgentChatSessionCenterProps {
   openDiagnosticReport?: (description?: string) => void
 }
 
+const IndustrialVideoAgentComposerSlot = lazy(() => import('../industrialVideo/IndustrialVideoAgentComposerSlot'))
+const IndustrialVideoSessionSurface = lazy(() => import('../industrialVideo/IndustrialVideoSessionSurface'))
+
 const AgentChatSessionCenter = ({
   session,
   runtime,
@@ -664,32 +667,36 @@ const AgentChatSessionCenter = ({
   composerLaunchOptions,
   openDiagnosticReport
 }: AgentChatSessionCenterProps) => {
+  const industrialVideo = session.featureKind === 'industrial-video'
+  const ComposerSlot = industrialVideo ? IndustrialVideoAgentComposerSlot : AgentComposerSlot
   const composer = (
     <div className="flex w-full flex-col">
       {!isMultiSelectMode && <AgentTaskProgressCapsule />}
-      <AgentComposerSlot
-        editBusy={runtime.editBusy}
-        agentId={agentId}
-        activeAgent={activeAgent}
-        activeModel={activeModel}
-        workspaceWarning={workspaceWarning}
-        isMultiSelectMode={isMultiSelectMode}
-        session={session}
-        sessionId={runtime.sessionId}
-        sendMessage={runtime.sendMessage}
-        stop={runtime.stop}
-        isStreaming={runtime.isPending}
-        messages={runtime.uiMessages}
-        sendDisabled={composerPending}
-        onAgentChange={onAgentChange}
-        agentChanging={agentChanging}
-        onCreateEmptySession={onCreateEmptySession}
-        composerContext={runtime.composerContext}
-        composerLaunchOptions={composerLaunchOptions}
-        editing={runtime.editing}
-        cancelEditing={runtime.cancelEditing}
-        resendEditedMessage={runtime.resendEditedMessage}
-      />
+      <Suspense fallback={null}>
+        <ComposerSlot
+          editBusy={runtime.editBusy}
+          agentId={agentId}
+          activeAgent={activeAgent}
+          activeModel={activeModel}
+          workspaceWarning={workspaceWarning}
+          isMultiSelectMode={isMultiSelectMode}
+          session={session}
+          sessionId={runtime.sessionId}
+          sendMessage={runtime.sendMessage}
+          stop={runtime.stop}
+          isStreaming={runtime.isPending}
+          messages={runtime.uiMessages}
+          sendDisabled={composerPending}
+          onAgentChange={onAgentChange}
+          agentChanging={agentChanging}
+          onCreateEmptySession={onCreateEmptySession}
+          composerContext={runtime.composerContext}
+          composerLaunchOptions={composerLaunchOptions}
+          editing={runtime.editing}
+          cancelEditing={runtime.cancelEditing}
+          resendEditedMessage={runtime.resendEditedMessage}
+        />
+      </Suspense>
     </div>
   )
   const messageList = (
@@ -721,7 +728,7 @@ const AgentChatSessionCenter = ({
   )
   const main = (
     <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {isEmptyConversation && (
+      {isEmptyConversation && !industrialVideo && (
         <div className="pointer-events-none absolute inset-0 z-10">
           <ConversationGreeting
             avatar={
@@ -733,7 +740,18 @@ const AgentChatSessionCenter = ({
           />
         </div>
       )}
-      {messageList}
+      {industrialVideo ? (
+        <Suspense fallback={messageList}>
+          <IndustrialVideoSessionSurface
+            session={session}
+            sendMessage={runtime.sendMessage}
+            executing={runtime.isPending}>
+            {messageList}
+          </IndustrialVideoSessionSurface>
+        </Suspense>
+      ) : (
+        messageList
+      )}
     </div>
   )
 

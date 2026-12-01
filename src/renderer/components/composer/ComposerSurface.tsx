@@ -309,24 +309,23 @@ function DeferredComposerSurface(props: ComposerSurfaceProps) {
   const belowControls = props.renderBelowControls?.(undefined, pendingPanelControl)
   const sendAccessoryElement = typeof props.sendAccessory === 'function' ? props.sendAccessory() : props.sendAccessory
   const editorMinHeight = getComposerEditorMinHeight(props.fontSize)
-  const sendAction =
-    props.isLoading && props.sendDisabled ? (
-      <button
-        data-ui="chat.composer.action.pause"
-        type="button"
-        className="text-error flex size-7.5 items-center justify-center rounded-full hover:bg-accent"
-        aria-label={t('chat.input.pause')}
-        onClick={() => void props.onPause()}>
-        <CirclePause size={20} />
-      </button>
-    ) : (
-      <SendMessageButton
-        disabled={props.sendDisabled}
-        sendMessage={() => void props.onSendDraft(getFallbackDraft())}
-        onDisabledClick={showBlockedSendReason}
-        shortcutLabel={getComposerShortcutLabel(sendMessageShortcut)}
-      />
-    )
+  const sendAction = props.hideSendAction ? null : props.isLoading && props.sendDisabled ? (
+    <button
+      data-ui="chat.composer.action.pause"
+      type="button"
+      className="text-error flex size-7.5 items-center justify-center rounded-full hover:bg-accent"
+      aria-label={t('chat.input.pause')}
+      onClick={() => void props.onPause()}>
+      <CirclePause size={20} />
+    </button>
+  ) : (
+    <SendMessageButton
+      disabled={props.sendDisabled}
+      sendMessage={() => void props.onSendDraft(getFallbackDraft())}
+      onDisabledClick={showBlockedSendReason}
+      shortcutLabel={getComposerShortcutLabel(sendMessageShortcut)}
+    />
+  )
   const inputbarElement = (
     <div
       id="inputbar"

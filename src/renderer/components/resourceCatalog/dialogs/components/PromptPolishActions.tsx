@@ -9,6 +9,8 @@ import { openSettingsTab } from '@renderer/services/mainWindowNavigation'
 import { toast } from '@renderer/services/toast'
 import { fetchGenerate } from '@renderer/utils/aiGeneration'
 import { getErrorMessage } from '@renderer/utils/error'
+import type { Model } from '@shared/data/types/model'
+import type { ReasoningEffortOption } from '@shared/types/aiSdk'
 
 const logger = loggerService.withContext('PromptPolishActions')
 const PROTECTED_PROMPT_TOKEN_PATTERN = /\{\{[^{}\r\n]+\}\}|\$\{[^{}\r\n]+\}/g
@@ -22,6 +24,8 @@ type RestoreState = {
 
 type PromptPolishActionsProps = {
   value: string
+  model?: Model
+  reasoningEffort?: ReasoningEffortOption
   fallbackSource?: string
   emptyValueSystemPrompt: string
   existingValueSystemPrompt: string
@@ -46,6 +50,8 @@ function preservesProtectedPromptTokens(original: string, polished: string): boo
 
 export function PromptPolishActions({
   value,
+  model,
+  reasoningEffort,
   fallbackSource,
   emptyValueSystemPrompt,
   existingValueSystemPrompt,
@@ -55,6 +61,7 @@ export function PromptPolishActions({
 }: PromptPolishActionsProps) {
   const { t } = useTranslation()
   const { defaultModel, isDefaultModelLoading } = useDefaultModel()
+  const effectiveModel = model ?? defaultModel
   const [running, setRunning] = useState(false)
   const [restoreState, setRestoreState] = useState<RestoreState | null>(null)
   const inFlightRef = useRef(false)
@@ -63,10 +70,10 @@ export function PromptPolishActions({
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const valueRef = useRef(value)
   const disabledRef = useRef(disabled)
-  const defaultModelRef = useRef(defaultModel)
+  const defaultModelRef = useRef(effectiveModel)
   const usesFallback = !value.trim()
   const generationSource = usesFallback ? (fallbackSource?.trim() ?? '') : value
-  const modelLabel = defaultModel?.name?.trim() || t('library.config.prompt.no_default_model')
+  const modelLabel = effectiveModel?.name?.trim() || t('library.config.prompt.no_default_model')
   const actionLabel = t(
     usesFallback ? 'library.config.prompt.generate_with_model' : 'library.config.prompt.polish_with_model',
     { model: modelLabel }
@@ -81,8 +88,8 @@ export function PromptPolishActions({
     disabledRef.current = disabled
     onChangeRef.current = onChange
     onRunningChangeRef.current = onRunningChange
-    defaultModelRef.current = defaultModel
-  }, [defaultModel, disabled, onChange, onRunningChange, value])
+    defaultModelRef.current = effectiveModel
+  }, [effectiveModel, disabled, onChange, onRunningChange, value])
 
   useEffect(() => {
     return () => {
@@ -173,6 +180,7 @@ export function PromptPolishActions({
         prompt: requestSystemPrompt,
         content: source,
         model: requestModel,
+        ...(reasoningEffort !== undefined && { reasoningEffort }),
         throwOnError: true,
         signal: controller.signal
       })

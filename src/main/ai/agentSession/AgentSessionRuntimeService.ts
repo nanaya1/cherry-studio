@@ -76,6 +76,7 @@ import { type AgentTaskEventPartData, getKnowledgeBaseIdsFromParts } from '@shar
 import type { ReasoningEffortOption } from '@shared/types/aiSdk'
 
 import { applyTurnInputAttributes, deriveRootSpanId, startAiChildTurnSpan } from '../observability'
+import { assertIndustrialVideoRuntime } from '../runtime/industrialVideoExecutionPolicy'
 import { normalizePromptSuggestion } from '../runtime/promptSuggestion'
 import { registerRuntimeDrivers } from '../runtime/registerDrivers'
 import { runtimeDriverRegistry } from '../runtime/registry'
@@ -230,6 +231,7 @@ export interface AgentSessionInteractionState {
 }
 
 type AgentSessionTurn = {
+  industrialExecution?: Readonly<{ sessionId: string; epoch: number }>
   taskIds: readonly string[]
   forkAnchor?: RuntimeForkAnchor
   turnId: string
@@ -846,6 +848,10 @@ export class AgentSessionRuntimeService extends BaseService {
     const messageSnapshot = input.messageSnapshot ? structuredClone(input.messageSnapshot) : undefined
     const existing = this.entries.get(input.sessionId)
     if (existing && this.runtimeStatus(existing) === 'active') throw new AgentSessionEditError('busy')
+    const featureKind = agentSessionService.getById(input.sessionId).featureKind
+    const industrial = featureKind === 'industrial-video'
+    if (industrial && input.headless) throw new Error('Industrial Video requires an interactive turn')
+    assertIndustrialVideoRuntime(featureKind, input.agentType)
     const turn = createSessionTurn({
       taskIds: input.userMessage ? [input.userMessage.id] : [],
       assistantMessageId: input.assistantMessageId,
@@ -862,9 +868,13 @@ export class AgentSessionRuntimeService extends BaseService {
     })
     const { turnId } = turn
     agentSessionMessageService.linkReply(input.sessionId, turn.taskIds, input.assistantMessageId)
+    if (industrial) {
+      turn.industrialExecution = application.get('IndustrialVideoService').beginRound({ sessionId: input.sessionId })
+    }
 
     // Prewarming can replace the entry while prepareBranch awaits closure, so recheck before reuse.
     if (
+      !industrial &&
       existing &&
       this.runtimeStatus(existing) === 'idle' &&
       existing.branchHead &&
@@ -1327,6 +1337,9 @@ export class AgentSessionRuntimeService extends BaseService {
     } = {}
   ): void {
     this.assertSessionWritable(sessionId)
+    if (agentSessionService.getById(sessionId).featureKind === 'industrial-video') {
+      throw new AgentSessionEditError('busy')
+    }
     const entry = this.entries.get(sessionId)
     if (!entry || entry.pendingInputs?.has(message.id)) return
 
@@ -1426,7 +1439,11 @@ export class AgentSessionRuntimeService extends BaseService {
       entry.runtimeState.execution.kind === 'steer-transition' &&
       entry.runtimeState.execution.source.turn === completedTurn
     this.applyRuntimeStateEvent(entry, { type: 'turn-terminal', turn: completedTurn, status })
-    if (status === 'success' && !isRowRoll) this.startPromptPrediction(entry)
+    if (completedTurn.industrialExecution) {
+      application.get('IndustrialVideoService').releaseRound(completedTurn.industrialExecution)
+    } else if (status === 'success' && !isRowRoll) {
+      this.startPromptPrediction(entry)
+    }
     const terminal: AgentSessionTurnTerminalEvent = {
       sessionId,
       assistantMessageId: completedTurn.assistantMessageId,
@@ -2398,29 +2415,34 @@ export class AgentSessionRuntimeService extends BaseService {
     this.hydrateResumeToken(entry)
     if (!this.isCurrentEntry(entry)) return false
 
-    const connection = await driver.connect({
-      sessionId: entry.sessionId,
-      agentId: entry.agentId,
-      modelId: target.modelId,
-      reasoningEffort: target.reasoningEffort,
-      serviceTier: target.serviceTier,
-      knowledgeBaseIds: target.knowledgeBaseIds,
-      fastMode: target.fastMode,
-      headless: target.headless,
-      resumeToken: entry.lastResumeToken,
-      trace: this.sessionTraceContext(entry, target.modelId),
-      nativeSessionId: agentSessionMessageService.getNativeSessionId(entry.sessionId, entry.branchHead),
-      branchHead: entry.branchHead,
-      onSteerInjected: (inputIds) => {
-        if (this.isCurrentGeneration(entry, attemptId))
-          this.reserveSteerContinuation(entry, this.pendingInputValues(entry, inputIds))
-      },
-      onInputPrepared: (inputId, contextId) => {
-        if (!this.isCurrentGeneration(entry, attemptId)) return
-        const pending = entry.pendingInputs?.get(inputId)
-        if (pending?.generation === attemptId) pending.contextId = contextId
-      }
-    })
+    const connect = () =>
+      driver.connect({
+        sessionId: entry.sessionId,
+        agentId: entry.agentId,
+        modelId: target.modelId,
+        reasoningEffort: target.reasoningEffort,
+        serviceTier: target.serviceTier,
+        knowledgeBaseIds: target.knowledgeBaseIds,
+        fastMode: target.fastMode,
+        headless: target.headless,
+        resumeToken: entry.lastResumeToken,
+        trace: this.sessionTraceContext(entry, target.modelId),
+        nativeSessionId: agentSessionMessageService.getNativeSessionId(entry.sessionId, entry.branchHead),
+        branchHead: entry.branchHead,
+        onSteerInjected: (inputIds) => {
+          if (this.isCurrentGeneration(entry, attemptId))
+            this.reserveSteerContinuation(entry, this.pendingInputValues(entry, inputIds))
+        },
+        onInputPrepared: (inputId, contextId) => {
+          if (!this.isCurrentGeneration(entry, attemptId)) return
+          const pending = entry.pendingInputs?.get(inputId)
+          if (pending?.generation === attemptId) pending.contextId = contextId
+        }
+      })
+    const execution = this.currentTurn(entry)?.industrialExecution
+    const connection = await (execution
+      ? application.get('IndustrialVideoService').withExecution(execution, connect)
+      : connect())
     const attempt = this.connectionAttempts.get(entry.sessionId)
     const interrupt = attempt?.id === attemptId && attempt.interrupt
     if (!this.isCurrentEntry(entry) || entry.closing || !this.connectionTargetEquals(entry, target)) {
@@ -3329,7 +3351,12 @@ export class AgentSessionRuntimeService extends BaseService {
     if (entry.stopping || !this.isTurnLive(entry, turn)) return
     const connection = this.currentConnection(entry)
     if (!connection) throw new Error('Agent runtime connection unavailable')
-    const context = await readSessionHistory(entry.sessionId, turn.userMessage.id, connection.contextId)
+    const context = await readSessionHistory(
+      entry.sessionId,
+      turn.userMessage.id,
+      connection.contextId,
+      !turn.industrialExecution
+    )
     if (
       !this.isCurrentEntry(entry) ||
       this.currentTurn(entry) !== turn ||
@@ -3337,10 +3364,27 @@ export class AgentSessionRuntimeService extends BaseService {
       this.currentConnection(entry) !== connection
     )
       return
-    await connection.send({
-      message: turn.userMessage,
-      systemReminder: turn.systemReminder === true,
-      ...(context && { context })
+    const send = (message: AgentSessionMessageEntity) =>
+      connection.send({
+        message,
+        systemReminder: turn.systemReminder === true,
+        ...(context && { context })
+      })
+    if (!turn.industrialExecution) {
+      await send(turn.userMessage)
+      return
+    }
+    const service = application.get('IndustrialVideoService')
+    const execution = turn.industrialExecution
+    await service.withExecution(execution, async () => {
+      service.assertExecution(execution)
+      const parts = await service.prepareUserParts({
+        sessionId: entry.sessionId,
+        parts: turn.userMessage.data.parts ?? []
+      })
+      service.assertExecution(execution)
+      if (this.currentConnection(entry) !== connection || !this.isTurnLive(entry, turn)) return
+      await send({ ...turn.userMessage, data: { ...turn.userMessage.data, parts } })
     })
   }
 

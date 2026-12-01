@@ -1,5 +1,26 @@
-import type { SharedCacheSchema } from './cacheSchemas'
-import { DefaultSharedCache } from './cacheSchemas'
+import type { RendererPersistCacheKey, RendererPersistCacheSchema, SharedCacheSchema } from './cacheSchemas'
+import { DefaultRendererPersistCache, DefaultSharedCache } from './cacheSchemas'
+
+const rendererPersistSchemaKeys = Object.keys(
+  DefaultRendererPersistCache
+) as (keyof typeof DefaultRendererPersistCache)[]
+const rendererPersistPatterns = rendererPersistSchemaKeys
+  .filter(isTemplateKey)
+  .map((key) => ({ key, pattern: templateToRegex(key) }))
+
+export function findMatchingRendererPersistCacheSchemaKey(
+  key: string
+): keyof typeof DefaultRendererPersistCache | undefined {
+  if (Object.hasOwn(DefaultRendererPersistCache, key)) return key as keyof typeof DefaultRendererPersistCache
+  return rendererPersistPatterns.find(({ pattern }) => pattern.test(key))?.key
+}
+
+export function getRendererPersistCacheDefault<K extends RendererPersistCacheKey>(
+  key: K
+): RendererPersistCacheSchema[K] {
+  const schemaKey = findMatchingRendererPersistCacheSchemaKey(key)
+  return (schemaKey === undefined ? undefined : DefaultRendererPersistCache[schemaKey]) as RendererPersistCacheSchema[K]
+}
 
 /**
  * Checks if a schema key is a template key (contains `${...}` placeholder).

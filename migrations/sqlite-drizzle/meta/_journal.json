@@ -245,6 +245,13 @@
       "when": 1795677769963,
       "tag": "0034_upstream_v2_2_3",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796099785077,
+      "tag": "0035_industrial_video_sessions",
+      "breakpoints": true
     }
   ],
   "version": "7"

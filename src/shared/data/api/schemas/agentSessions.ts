@@ -27,9 +27,13 @@ import {
  */
 export const SessionNameEntitySchema = z.string().max(255)
 
+export const AgentSessionFeatureKindSchema = z.enum(['general', 'industrial-video'])
+export type AgentSessionFeatureKind = z.infer<typeof AgentSessionFeatureKindSchema>
+
 export const AgentSessionEntitySchema = z.strictObject({
   id: z.string(),
   agentId: z.string().nullable(),
+  featureKind: AgentSessionFeatureKindSchema.optional(),
   /** Per-session model override; null/missing follows the parent agent's model. */
   model: UniqueModelIdSchema.nullable().optional(),
   /** May be empty for an untitled placeholder session, matching topic.name semantics. */
@@ -82,6 +86,7 @@ export type SetAgentSessionWorkspaceDto = AgentSessionWorkspaceSource
 
 /** Query for `GET /agent-sessions` (cursor pagination + optional agent filter). */
 export const ListAgentSessionsQuerySchema = z.strictObject({
+  featureKind: AgentSessionFeatureKindSchema.optional(),
   sortBy: ConversationListSortBySchema.optional(),
   sortLocale: ConversationListSortLocaleSchema.optional(),
   sortOrder: z.enum(['asc', 'desc']).optional(),

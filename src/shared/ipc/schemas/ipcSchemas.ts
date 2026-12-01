@@ -25,6 +25,7 @@ import { type FileEventSchemas, fileRequestSchemas } from './file'
 import { type FileObservationEventSchemas, fileObservationRequestSchemas } from './fileObservation'
 import { fileProcessingRequestSchemas } from './fileProcessing'
 import { hermesDashboardRequestSchemas } from './hermesDashboard'
+import { type IndustrialVideoEventSchemas, industrialVideoRequestSchemas } from './industrialVideo'
 import { knowledgeRequestSchemas } from './knowledge'
 import { localModelRequestSchemas } from './localModel'
 import { type McpEventSchemas, mcpRequestSchemas } from './mcp'
@@ -88,6 +89,7 @@ export const ipcRequestSchemas = {
   ...fileRequestSchemas,
   ...fileObservationRequestSchemas,
   ...fileProcessingRequestSchemas,
+  ...industrialVideoRequestSchemas,
   ...knowledgeRequestSchemas,
   ...localModelRequestSchemas,
   ...mcpRequestSchemas,
@@ -140,6 +142,7 @@ export type IpcEventSchemas = AiEventSchemas &
   EnterpriseEventSchemas & // [enterprise]
   FileEventSchemas &
   FileObservationEventSchemas &
+  IndustrialVideoEventSchemas &
   McpEventSchemas &
   MiniAppEventSchemas &
   NavigationEventSchemas &

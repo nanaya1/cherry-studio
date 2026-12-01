@@ -30,7 +30,8 @@ function historyToolOutput(output: unknown): unknown {
 export async function readSessionHistory(
   sessionId: string,
   beforeMessageId: string,
-  contextId?: string
+  contextId?: string,
+  includeFiles = true
 ): Promise<CherryMessagePart[] | undefined> {
   if (contextId && messages.hasContextModelInput(sessionId, contextId)) return
   const path = readAgentSessionPath(application.get('DbService').getDb(), sessionId, beforeMessageId)
@@ -53,7 +54,10 @@ export async function readSessionHistory(
     )
       continue
     const parts = (row.data.parts ?? []).map((part) => {
-      if (part.type === 'file') files.push(part)
+      if (part.type === 'file') {
+        if (!includeFiles) return { type: 'text', text: `Previous attachment: ${part.filename ?? 'file'}` }
+        files.push(part)
+      }
       if (!isToolUIPart(part)) return part
       return {
         type: part.type,

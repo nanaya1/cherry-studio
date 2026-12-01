@@ -252,6 +252,7 @@ export interface ComposerSurfaceProps {
   editable?: boolean
   fontSize: number
   narrowMode: boolean
+  hideSendAction?: boolean
   /** Opts this composer into the China-edition AI-generated content disclaimer. */
   showAiDisclaimer?: boolean
   /** Extra padding on both sides matching the message column's anchor-rail gutter,
@@ -601,6 +602,7 @@ export default function ComposerSurfaceRuntime({
   editable = true,
   fontSize,
   narrowMode,
+  hideSendAction,
   railGutterPx,
   sidePaddingPx = COMPOSER_SIDE_PADDING_PX,
   onFocus,
@@ -2361,7 +2363,7 @@ export default function ComposerSurfaceRuntime({
     typeof sendAccessory === 'function' ? sendAccessory(inputAdapter, unifiedPanelControl) : sendAccessory
   const compactControls = renderCompactControls?.(inputAdapter, unifiedPanelControl)
   const ExpandIcon = hasCustomHeight ? Minimize2 : Maximize2
-  const sendAction = showPauseButton ? (
+  const sendAction = hideSendAction ? null : showPauseButton ? (
     <Tooltip content={t('chat.input.pause')} placement="top">
       <button
         data-ui="chat.composer.action.pause"

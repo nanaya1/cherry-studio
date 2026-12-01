@@ -14,6 +14,7 @@ import { createAgent } from '@main/ai/agents/createAgent'
 import { createBuiltinAssistantSession } from '@main/ai/agents/createBuiltinAssistantSession'
 import { createBuiltinSkillSession } from '@main/ai/agents/createBuiltinSkillSession'
 import { createBuiltinSupportSession } from '@main/ai/agents/createBuiltinSupportSession'
+import { createIndustrialVideoSession } from '@main/ai/agents/createIndustrialVideoSession'
 import { buildAgentSessionTopicId } from '@main/ai/agentSession/topic'
 import { findPersistedToolOutput } from '@main/ai/messages/persistedToolOutput'
 import { AgentSessionForkError } from '@main/ai/runtime/fork'
@@ -237,6 +238,12 @@ export const aiHandlers: IpcHandlersFor<typeof aiRequestSchemas> = {
   'ai.agent.sessions.delete': ({ agentId }) =>
     exposeAgentSessionArchiveError(() => application.get('AgentLifecycleService').archiveAgentSessions(agentId)),
   'ai.agent.support_session.create': async () => ({ sessionId: createBuiltinSupportSession().id }),
+  'ai.agent.industrial_video_session.create': async ({ modelId }) => {
+    if (!application.get('IndustrialVideoService').configStatus().configured) {
+      throw new IpcError('IVIDEO_NOT_CONFIGURED', 'Industrial video service is not configured')
+    }
+    return { sessionId: createIndustrialVideoSession(modelId).id }
+  },
   'ai.agent.assistant_session.create': async ({ workspace }) => {
     try {
       return { sessionId: createBuiltinAssistantSession(workspace).id }

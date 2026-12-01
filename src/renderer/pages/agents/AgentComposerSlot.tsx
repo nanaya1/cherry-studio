@@ -45,6 +45,10 @@ interface AgentComposerSlotProps {
   cancelEditing: () => void
   resendEditedMessage: AgentChatRuntimeState['sendMessage']
   steerWhileBusy?: boolean
+  attachmentOnly?: boolean
+  taskBusy?: boolean
+  taskStopping?: boolean
+  blockedReasonOverride?: string
 }
 
 function AgentComposerSlot({
@@ -69,15 +73,19 @@ function AgentComposerSlot({
   editBusy,
   cancelEditing,
   resendEditedMessage,
-  steerWhileBusy
+  steerWhileBusy,
+  attachmentOnly,
+  taskBusy,
+  taskStopping,
+  blockedReasonOverride
 }: AgentComposerSlotProps) {
   const binary = useClaudeCodeBinary(activeAgent?.type === 'claude-code')
   useEffect(() => {
-    if (activeAgent?.type !== 'claude-code' || binary.status?.phase !== 'ready') return
+    if (attachmentOnly || activeAgent?.type !== 'claude-code' || binary.status?.phase !== 'ready') return
     void ipcApi.request('ai.agent.session.prewarm', { sessionId }).catch((error) => {
       logger.warn('Failed to warm installed Claude runtime', { error })
     })
-  }, [activeAgent?.type, binary.status?.phase, sessionId])
+  }, [activeAgent?.type, attachmentOnly, binary.status?.phase, sessionId])
   const compactWhenSingleLine = useRightPanelPresentationMaximized()
   const rightPaneActions = useOptionalAgentRightPaneActions()
   const { t } = useTranslation()
@@ -105,13 +113,17 @@ function AgentComposerSlot({
         resolvedAgent={activeAgent}
         resolvedModel={activeModel}
         resolvedWorkspaceWarning={workspaceWarning ?? null}
+        attachmentOnly={attachmentOnly}
+        blockedReasonOverride={blockedReasonOverride}
         externalContextControls
         canChangeModel={!isEditing}
         sendMessage={isEditing ? resendEditedMessage : sendMessage}
         stop={stop}
-        isStreaming={!isEditing && isStreaming}
+        isStreaming={!isEditing && (isStreaming || Boolean(taskBusy))}
         messages={isEditing ? undefined : messages}
-        sendDisabled={binary.blocked || sendDisabled || (isEditing && (isStreaming || editBusy))}
+        sendDisabled={
+          binary.blocked || sendDisabled || taskBusy || taskStopping || (isEditing && (isStreaming || editBusy))
+        }
         onCreateEmptySession={isEditing ? undefined : onCreateEmptySession}
         compactWhenSingleLine={compactWhenSingleLine}
         previewInputFile={

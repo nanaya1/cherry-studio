@@ -8,6 +8,31 @@ policy:
   require_tests: true
   preserve_original_code_by_comment: true
 customizations:
+  - id: industrial-video
+    title: 工业视频智能体与任务会话
+    owner: main
+    behavior: 新工业视频任务共用一个专用智能体，每次创建独立会话与系统工作区，模型和草稿按会话保存。保留旧任务的智能体绑定，制作轮次使用专用工具与工作台。审核签名需要主进程配置密钥。
+    markers:
+      - MEA:industrial-video
+    touchpoints:
+      - src/main/ai/agents/createIndustrialVideoSession.ts
+      - src/main/ai/agentSession/AgentSessionRuntimeService.ts
+      - src/main/ai/runtime/industrialVideoExecutionPolicy.ts
+      - src/main/data/db/schemas/agentSession.ts
+      - src/main/data/services/AgentService.ts
+      - src/main/data/services/AgentSessionService.ts
+      - src/main/features/industrialVideo/IndustrialVideoService.ts
+      - src/renderer/pages/industrialVideo/IndustrialVideoComposer.tsx
+      - src/renderer/pages/industrialVideo/NewIndustrialVideoPage.tsx
+      - src/shared/data/api/schemas/agentSessions.ts
+    tests:
+      - src/main/ai/agents/__tests__/createIndustrialVideoSession.test.ts
+      - src/main/data/db/__tests__/industrialVideoSessionMigration.test.ts
+      - src/main/features/industrialVideo/IndustrialVideoService.test.ts
+      - src/main/features/industrialVideo/industrialVideoWorkbenchSecurity.test.ts
+      - src/renderer/pages/industrialVideo/IndustrialVideoComposer.test.tsx
+      - src/renderer/pages/industrialVideo/NewIndustrialVideoPage.test.tsx
+
   - id: api-gateway-listener-isolation
     title: 对外网关与 Agent 内部网关独立
     owner: main

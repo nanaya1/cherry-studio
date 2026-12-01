@@ -26,6 +26,7 @@ import { MOVE_TO_TRASH_TOOL_NAME } from '@main/ai/tools/moveToTrash'
 import { SAVE_ATTACHMENT_TOOL_NAME } from '@main/ai/tools/saveAttachment'
 import { rtkRewrite } from '@main/utils/rtk'
 
+import { INDUSTRIAL_VIDEO_BOUNDARY_REASON, isIndustrialVideoToolAllowed } from '../industrialVideoExecutionPolicy'
 import { BASH_NO_PROGRESS_HARD_THRESHOLD, BASH_NO_PROGRESS_THRESHOLD, BASH_RUN_BREAK_TOOLS } from './bashNoProgress'
 import { CLAUDE_TOOL_GUARD_RULES } from './guardRules'
 import { createClaudeCodeIdentityHooks } from './identityHooks'
@@ -59,6 +60,7 @@ export function surfaceExitPlanModeInput(
 
 export interface ClaudeCodeHookContext {
   sessionId: string
+  industrialVideo?: boolean
   cwd: string
   agentDataPath: string
   /** Static per-session agent facts consumed by the guard table's `appliesTo` scoping. */
@@ -80,6 +82,15 @@ export function buildClaudeCodeHooks(ctx: ClaudeCodeHookContext): ClaudeCodeSett
     if (!input || input.hook_event_name !== 'PreToolUse') return {}
     const toolName = input.tool_name
     if (!toolName) return {}
+    if (ctx.industrialVideo && !isIndustrialVideoToolAllowed(toolName)) {
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: INDUSTRIAL_VIDEO_BOUNDARY_REASON
+        }
+      }
+    }
     const toolInput = input.tool_input as Record<string, unknown> | undefined
     surfaceExitPlanModeInput(sessionId, toolName, toolInput, toolUseId)
     // Live state by id at fire-time: mode and disabled-set follow mid-session agent updates on warm

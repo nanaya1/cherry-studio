@@ -163,6 +163,7 @@ export interface CherryTextMeta {
   references?: unknown[]
   /** Composer inline token display snapshot — on user TextUIPart by convention. */
   composer?: ComposerMessageSnapshot
+  displayText?: string
 }
 
 /** Cherry metadata on a ReasoningUIPart. */
@@ -304,7 +305,8 @@ const ComposerMessageSnapshotSchema: z.ZodType<ComposerMessageSnapshot> = z.obje
 
 export const CherryTextMetaSchema: z.ZodType<CherryTextMeta> = z.object({
   references: z.array(z.unknown()).optional(),
-  composer: ComposerMessageSnapshotSchema.optional()
+  composer: ComposerMessageSnapshotSchema.optional(),
+  displayText: z.string().optional()
 })
 
 export const CherryReasoningMetaSchema: z.ZodType<CherryReasoningMeta> = z.object({

@@ -17,6 +17,7 @@ import { Route as AppChatRouteImport } from './routes/app/chat'
 import { Route as AppCodeRouteImport } from './routes/app/code'
 import { Route as AppFilePreviewRouteImport } from './routes/app/file-preview'
 import { Route as AppFilesRouteImport } from './routes/app/files'
+import { Route as AppIndustrialVideoRouteImport } from './routes/app/industrial-video'
 import { Route as AppKnowledgeRouteImport } from './routes/app/knowledge'
 import { Route as AppLaunchpadRouteImport } from './routes/app/launchpad'
 import { Route as AppMarketplaceRouteImport } from './routes/app/marketplace'
@@ -120,6 +121,11 @@ const AppFilePreviewRoute = AppFilePreviewRouteImport.update({
 const AppFilesRoute = AppFilesRouteImport.update({
   id: '/files',
   path: '/files',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIndustrialVideoRoute = AppIndustrialVideoRouteImport.update({
+  id: '/industrial-video',
+  path: '/industrial-video',
   getParentRoute: () => AppRoute,
 } as any)
 const AppKnowledgeRoute = AppKnowledgeRouteImport.update({
@@ -457,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/app/code': typeof AppCodeRoute
   '/app/file-preview': typeof AppFilePreviewRoute
   '/app/files': typeof AppFilesRoute
+  '/app/industrial-video': typeof AppIndustrialVideoRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/launchpad': typeof AppLaunchpadRoute
   '/app/marketplace': typeof AppMarketplaceRoute
@@ -530,6 +537,7 @@ export interface FileRoutesByTo {
   '/app/code': typeof AppCodeRoute
   '/app/file-preview': typeof AppFilePreviewRoute
   '/app/files': typeof AppFilesRoute
+  '/app/industrial-video': typeof AppIndustrialVideoRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/launchpad': typeof AppLaunchpadRoute
   '/app/marketplace': typeof AppMarketplaceRoute
@@ -601,6 +609,7 @@ export interface FileRoutesById {
   '/app/code': typeof AppCodeRoute
   '/app/file-preview': typeof AppFilePreviewRoute
   '/app/files': typeof AppFilesRoute
+  '/app/industrial-video': typeof AppIndustrialVideoRoute
   '/app/knowledge': typeof AppKnowledgeRoute
   '/app/launchpad': typeof AppLaunchpadRoute
   '/app/marketplace': typeof AppMarketplaceRoute
@@ -677,6 +686,7 @@ export interface FileRouteTypes {
     | '/app/code'
     | '/app/file-preview'
     | '/app/files'
+    | '/app/industrial-video'
     | '/app/knowledge'
     | '/app/launchpad'
     | '/app/marketplace'
@@ -750,6 +760,7 @@ export interface FileRouteTypes {
     | '/app/code'
     | '/app/file-preview'
     | '/app/files'
+    | '/app/industrial-video'
     | '/app/knowledge'
     | '/app/launchpad'
     | '/app/marketplace'
@@ -820,6 +831,7 @@ export interface FileRouteTypes {
     | '/app/code'
     | '/app/file-preview'
     | '/app/files'
+    | '/app/industrial-video'
     | '/app/knowledge'
     | '/app/launchpad'
     | '/app/marketplace'
@@ -947,6 +959,13 @@ declare module '@tanstack/react-router' {
       path: '/files'
       fullPath: '/app/files'
       preLoaderRoute: typeof AppFilesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/industrial-video': {
+      id: '/app/industrial-video'
+      path: '/industrial-video'
+      fullPath: '/app/industrial-video'
+      preLoaderRoute: typeof AppIndustrialVideoRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/knowledge': {
@@ -1420,6 +1439,7 @@ interface AppRouteChildren {
   AppCodeRoute: typeof AppCodeRoute
   AppFilePreviewRoute: typeof AppFilePreviewRoute
   AppFilesRoute: typeof AppFilesRoute
+  AppIndustrialVideoRoute: typeof AppIndustrialVideoRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
   AppLaunchpadRoute: typeof AppLaunchpadRoute
   AppMarketplaceRoute: typeof AppMarketplaceRoute
@@ -1444,6 +1464,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCodeRoute: AppCodeRoute,
   AppFilePreviewRoute: AppFilePreviewRoute,
   AppFilesRoute: AppFilesRoute,
+  AppIndustrialVideoRoute: AppIndustrialVideoRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,
   AppLaunchpadRoute: AppLaunchpadRoute,
   AppMarketplaceRoute: AppMarketplaceRoute,

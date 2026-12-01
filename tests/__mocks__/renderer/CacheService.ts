@@ -10,8 +10,9 @@ import type {
   SharedCacheSchema,
   UseCacheKey
 } from '@shared/data/cache/cacheSchemas'
-import { DefaultRendererPersistCache, DefaultSharedCache } from '@shared/data/cache/cacheSchemas'
+import { DefaultSharedCache } from '@shared/data/cache/cacheSchemas'
 import type { CacheEntry, CacheSubscriber } from '@shared/data/cache/cacheTypes'
+import { getRendererPersistCacheDefault } from '@shared/data/cache/templateKey'
 
 /**
  * Local mirror of production's `CacheSetStateAction` — importing it from
@@ -253,7 +254,7 @@ export const createMockCacheService = (
       if (persistCache.has(key)) {
         return persistCache.get(key) as RendererPersistCacheSchema[K]
       }
-      return DefaultRendererPersistCache[key] as RendererPersistCacheSchema[K]
+      return getRendererPersistCacheDefault(key)
     }),
 
     setPersist: vi.fn(
@@ -280,6 +281,10 @@ export const createMockCacheService = (
 
     hasPersist: vi.fn((key: RendererPersistCacheKey): boolean => {
       return persistCache.has(key)
+    }),
+
+    deletePersist: vi.fn(<K extends RendererPersistCacheKey>(key: K): void => {
+      mockCacheService.setPersist(key, getRendererPersistCacheDefault(key))
     }),
 
     // ============ Hook Reference Management ============
@@ -489,6 +494,10 @@ export const MockCacheService = {
 
     hasPersist(key: RendererPersistCacheKey): boolean {
       return mockCacheService.hasPersist(key)
+    }
+
+    deletePersist<K extends RendererPersistCacheKey>(key: K): void {
+      return mockCacheService.deletePersist(key)
     }
 
     // ============ Hook Reference Management ============

@@ -4,7 +4,7 @@ import type { LocalModelStatusSnapshots } from '@shared/data/presets/localModel'
 import type { ChannelStatus } from '@shared/data/types/channel'
 import type { FileProcessingTask } from '@shared/data/types/fileProcessing'
 import type { MiniAppRegion, TransientMiniApp } from '@shared/data/types/miniApp'
-import type { Currency } from '@shared/data/types/model'
+import type { Currency, UniqueModelId } from '@shared/data/types/model'
 import type { CherryCloudPlanModel } from '@shared/ipc/schemas/cherryCloud'
 import type { AutoBackupEvent, AutoBackupType } from '@shared/types/backup'
 import type { AbsoluteFilePath } from '@shared/types/file'
@@ -437,7 +437,11 @@ export const DefaultSharedCache: SharedCacheSchema = {
  * Persist cache schema defining allowed keys and their value types
  * This ensures type safety and prevents key conflicts
  */
-export type RendererPersistCacheSchema = {
+type RendererPersistCachePatterns = {
+  'industrial_video.last_model_id': UniqueModelId | null
+  'industrial_video.session_draft.${sessionId}': CacheValueTypes.CacheIndustrialVideoDraft | null
+  'industrial_video.preparation.${sessionId}': CacheValueTypes.CacheIndustrialVideoPreparation | null
+  'industrial_video.revision.${sessionId}': CacheValueTypes.CacheIndustrialVideoRevisionStore | null
   'ui.model_selector.presentation': 'popover' | 'dialog'
   'ui.browser.import_prompt_hidden': boolean
   'ui.browser.last_urls': Record<string, string>
@@ -520,7 +524,15 @@ export type RendererPersistCacheSchema = {
   'ui.cherry_cloud.plan_models': CherryCloudPlanModel[]
 }
 
-export const DefaultRendererPersistCache: RendererPersistCacheSchema = {
+export type RendererPersistCacheSchema = {
+  [K in keyof RendererPersistCachePatterns as ProcessKey<K>]: RendererPersistCachePatterns[K]
+}
+
+export const DefaultRendererPersistCache: RendererPersistCachePatterns = {
+  'industrial_video.last_model_id': null,
+  'industrial_video.session_draft.${sessionId}': null,
+  'industrial_video.preparation.${sessionId}': null,
+  'industrial_video.revision.${sessionId}': null,
   'ui.model_selector.presentation': 'popover',
   'ui.browser.import_prompt_hidden': false,
   'ui.browser.last_urls': {},
@@ -604,6 +616,8 @@ export type MainPersistCacheSchema = {
   // a @main enum (no reverse import), so the key type is `string`; the
   // windowBoundsTracker is the sole writer and controls which keys appear.
   'window.bounds': Record<string, CacheValueTypes.WindowBoundsState>
+  'industrial_video.records': Record<string, CacheValueTypes.IndustrialVideoProductionRecord>
+  'industrial_video.local_actor': string
 }
 
 export const DefaultMainPersistCache: MainPersistCacheSchema = {
@@ -614,7 +628,9 @@ export const DefaultMainPersistCache: MainPersistCacheSchema = {
   'cherry_cloud.notification_cursors': {},
   'cherryin.models.last_attempt_at': null,
   'internal.persist_probe': 0,
-  'window.bounds': {}
+  'window.bounds': {},
+  'industrial_video.records': {},
+  'industrial_video.local_actor': ''
 }
 
 // ============================================================================

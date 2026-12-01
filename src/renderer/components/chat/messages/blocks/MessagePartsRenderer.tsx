@@ -72,6 +72,7 @@ import {
 } from '../tools/agent'
 import MessageTools, { canRenderMessageTool } from '../tools/MessageTools'
 import { AgentToolsType, isAskUserQuestionToolName } from '../tools/shared/agentToolTypes'
+import { getMcpToolRuntimeName, useToolResultAttachments } from '../tools/shared/ToolDisplayNames'
 import { hasPartParentToolCallId } from '../tools/toolParentMetadata'
 import { buildToolResponseFromPart, type ToolRenderItem, type ToolResponseLike } from '../tools/toolResponse'
 import type { MessageListItem } from '../types'
@@ -786,6 +787,13 @@ function renderPart(
 
     case 'text': {
       const cherryMeta = getCherryMeta(part)
+      if (message.role === 'user' && cherryMeta?.displayText !== undefined) {
+        return cherryMeta.displayText ? (
+          <p key={partId} className="whitespace-pre-wrap text-xs text-muted-foreground">
+            {cherryMeta.displayText}
+          </p>
+        ) : null
+      }
       const references = cherryMeta?.references as ContentReference[] | undefined
       let converted = references ? referenceCitationsCache.get(references) : undefined
       if (references && !converted) {
@@ -960,6 +968,20 @@ const ToolPartView = React.memo(function ToolPartView({
 
 function renderToolPart(part: CherryMessagePart, partId: string, settleActiveTools?: boolean): React.ReactNode {
   return <ToolPartView key={partId} part={part} partId={partId} settleActiveTools={settleActiveTools} />
+}
+
+function CompletedToolAttachments({ items }: { items: ToolRenderItem[] }) {
+  const render = useToolResultAttachments()
+  if (!render) return null
+  return items.map(({ id, toolResponse }) => {
+    if (toolResponse.status !== 'done' || toolResponse.response?.isError) return null
+    const name =
+      'serverId' in toolResponse.tool && 'serverName' in toolResponse.tool
+        ? getMcpToolRuntimeName(toolResponse.tool)
+        : toolResponse.tool.name
+    const attachment = render(name, toolResponse.response)
+    return attachment ? <React.Fragment key={id}>{attachment}</React.Fragment> : null
+  })
 }
 
 function settleToolRenderItem(item: ToolRenderItem): ToolRenderItem {
@@ -1573,6 +1595,7 @@ const MessageProcessLayout = React.memo(function MessageProcessLayout({
         {renderCompletedHistory}
       </MessageProcessGroup>
       {completedResult}
+      <CompletedToolAttachments items={completedToolItems} />
     </>
   )
 })

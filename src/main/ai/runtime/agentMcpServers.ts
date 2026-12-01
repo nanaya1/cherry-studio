@@ -20,6 +20,7 @@ import { createMcpManagerServer } from '@main/ai/mcp/servers/mcpManager'
 import { createSkillsServer } from '@main/ai/mcp/servers/skills'
 import { CHERRY_MCP_SERVER } from '@main/ai/toolApproval/builtinToolPolicy'
 import { resolveKnowledgeBaseScope } from '@main/ai/utils/knowledgeScope'
+import { MEACOWORK_TOOLS_SERVER_NAME } from '@shared/ai/meacoworkTools'
 import type { AgentChannelEntity } from '@shared/data/api/schemas/agentChannels'
 import type { AgentEntity } from '@shared/data/api/schemas/agents'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
@@ -69,6 +70,17 @@ export function buildAgentMcpServers(
   notificationContext = resolveAgentNotificationContext(session.id, agent.id, linkedChannelSnapshot),
   effectiveModelId?: UniqueModelId | null
 ): Record<string, AgentMcpServer> {
+  if (session.featureKind === 'industrial-video') {
+    const service = application.get('IndustrialVideoService')
+    const execution = service.getExecutionToken()
+    if (!execution || execution.sessionId !== session.id) return {}
+    return {
+      [MEACOWORK_TOOLS_SERVER_NAME]: {
+        name: MEACOWORK_TOOLS_SERVER_NAME,
+        connect: serveAgentMcpServer(() => service.createMcpServer(session.id, agent.id, execution))
+      }
+    }
+  }
   const modelId = effectiveModelId ?? session.model ?? agent.model ?? undefined
   const interactionContext = {
     sessionId: session.id,

@@ -15,6 +15,9 @@ export const agentSessionTable = sqliteTable(
     type: text({ enum: ['conversation', 'background'] })
       .notNull()
       .default('conversation'),
+    featureKind: text({ enum: ['general', 'industrial-video'] })
+      .notNull()
+      .default('general'),
     agentId: text().references(() => agentTable.id, { onDelete: 'set null' }),
     /** Per-session model override; null follows the parent agent's model. */
     model: text().references(() => userModelTable.id, { onDelete: 'set null' }),

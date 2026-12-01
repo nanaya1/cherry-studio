@@ -38,8 +38,10 @@ export async function resolveAgentEntrySessionId(): Promise<string | null> {
   const lastUsedSessionId = cacheService.getPersist('ui.agent.last_used_session_id')
   if (lastUsedSessionId) {
     try {
-      await dataApiService.get(`/agent-sessions/${lastUsedSessionId}`, { query: { excludeTaskSessions: true } })
-      return lastUsedSessionId
+      const session = await dataApiService.get(`/agent-sessions/${lastUsedSessionId}`, {
+        query: { excludeTaskSessions: true }
+      })
+      if (session.featureKind !== 'industrial-video') return lastUsedSessionId
     } catch (error) {
       if (!isDataApiNotFoundError(error)) throw error
     }

@@ -35,6 +35,7 @@ import type { OrderRequest } from '@shared/data/api/schemas/_endpointHelpers'
 import type { AgentSessionMessageEntity } from '@shared/data/api/schemas/agentSessionMessages'
 import type {
   AgentSessionEntity,
+  AgentSessionFeatureKind,
   CreateAgentSessionDto,
   DeleteAgentSessionsResult,
   GetAgentSessionQuery,
@@ -67,6 +68,7 @@ const MAX_LIMIT = 200
 const SQLITE_INARRAY_CHUNK = 500
 const conversationFilter = eq(sessionsTable.type, 'conversation')
 const ordinaryConversationFilter = isNull(sessionsTable.taskId)
+const generalSessionFilter = eq(sessionsTable.featureKind, 'general')
 type SessionEntitySearchItem = Extract<EntitySearchItem, { type: 'session' }>
 export type SessionMetadataSearchMatch = {
   field: 'name' | 'description'
@@ -116,6 +118,7 @@ function rowToSession(row: JoinedSessionRow): AgentSessionEntity {
     id: clean.id,
     // agentId is legitimately nullable (orphans only via cascade) — preserve T | null.
     agentId: row.session.agentId,
+    featureKind: row.session.featureKind,
     model: (row.session.model ?? null) as UniqueModelId | null,
     name: clean.name,
     isNameManuallyEdited: clean.isNameManuallyEdited,
@@ -346,12 +349,28 @@ export class AgentSessionService {
   createTx(
     tx: DbOrTx,
     id: string,
-    dto: CreateAgentSessionDto,
+    dto: CreateAgentSessionDto & { featureKind?: AgentSessionFeatureKind },
     type: AgentSessionType = 'conversation',
     createdAt = Date.now(),
     taskId: string | null = null
   ): void {
-    this.assertAgentExistsTx(tx, dto.agentId)
+    const agent = this.assertAgentExistsTx(tx, dto.agentId)
+    const industrialVideo = dto.featureKind === 'industrial-video'
+    if (industrialVideo !== (agent.configuration.internal_kind === 'industrial-video')) {
+      throw DataApiErrorFactory.invalidOperation(
+        'create session',
+        'Session kind does not match the Industrial Video Agent'
+      )
+    }
+    if (
+      industrialVideo &&
+      (type !== 'conversation' || taskId !== null || dto.workspace.type !== AGENT_WORKSPACE_TYPE.SYSTEM)
+    ) {
+      throw DataApiErrorFactory.invalidOperation(
+        'create session',
+        'Industrial Video requires an independent system workspace'
+      )
+    }
     if (dto.model !== undefined && dto.model !== null && !isUniqueModelId(dto.model)) {
       throw DataApiErrorFactory.invalidOperation('create session', `unknown model: ${dto.model}`)
     }
@@ -386,6 +405,7 @@ export class AgentSessionService {
       id,
       type,
       agentId: dto.agentId,
+      featureKind: dto.featureKind,
       name: dto.name,
       description: dto.description,
       model: dto.model,
@@ -423,14 +443,15 @@ export class AgentSessionService {
     if (updated.length !== 1) throw DataApiErrorFactory.notFound('Session', sessionId)
   }
 
-  private assertAgentExistsTx(tx: DbOrTx, agentId: string): void {
+  private assertAgentExistsTx(tx: DbOrTx, agentId: string): { configuration: Record<string, unknown> } {
     const [agent] = tx
-      .select({ id: agentsTable.id })
+      .select({ configuration: agentsTable.configuration })
       .from(agentsTable)
       .where(and(eq(agentsTable.id, agentId), isNull(agentsTable.deletedAt)))
       .limit(1)
       .all()
     if (!agent) throw DataApiErrorFactory.notFound('Agent', agentId)
+    return agent
   }
 
   getConversationById(id: string, query: GetAgentSessionQuery = {}): AgentSessionEntity {
@@ -655,7 +676,15 @@ export class AgentSessionService {
       .from(sessionsTable)
       .innerJoin(agentWorkspaceTable, eq(sessionsTable.workspaceId, agentWorkspaceTable.id))
       .leftJoin(agentsTable, and(eq(sessionsTable.agentId, agentsTable.id), isNull(agentsTable.deletedAt)))
-      .where(and(conversationFilter, ordinaryConversationFilter, isNull(sessionsTable.deletedAt), ownerFilter))
+      .where(
+        and(
+          conversationFilter,
+          ordinaryConversationFilter,
+          generalSessionFilter,
+          isNull(sessionsTable.deletedAt),
+          ownerFilter
+        )
+      )
       .orderBy(desc(sessionsTable.lastActivityAt), asc(sessionsTable.id))
       .limit(1)
       .all()
@@ -695,6 +724,7 @@ export class AgentSessionService {
             .where(
               and(
                 conversationFilter,
+                generalSessionFilter,
                 eq(sessionsTable.agentId, dto.agentId),
                 isNull(sessionsTable.deletedAt),
                 workspaceFilter,
@@ -834,6 +864,9 @@ export class AgentSessionService {
     const inTrash = query.inTrash === true
     const taskFilter =
       query.scope === 'all-conversations' || inTrash || query.ids ? undefined : ordinaryConversationFilter
+    const featureFilter = query.featureKind
+      ? eq(sessionsTable.featureKind, query.featureKind)
+      : taskFilter && generalSessionFilter
     const activeAgentFilter = !inTrash && query.agentId ? isNotNull(agentsTable.id) : undefined
 
     const items: Array<{ session: AgentSessionEntity; pinOrderKey?: string }> = []
@@ -855,6 +888,7 @@ export class AgentSessionService {
           and(
             conversationFilter,
             taskFilter,
+            featureFilter,
             taskIdFilter,
             agentFilter,
             workspaceFilter,
@@ -900,6 +934,7 @@ export class AgentSessionService {
     const sessionFilter = and(
       conversationFilter,
       taskFilter,
+      featureFilter,
       taskIdFilter,
       agentFilter,
       workspaceFilter,
@@ -999,6 +1034,7 @@ export class AgentSessionService {
     const [current] = tx
       .select({
         agentId: sessionsTable.agentId,
+        featureKind: sessionsTable.featureKind,
         taskScheduleId: sessionsTable.taskId,
         model: sessionsTable.model
       })
@@ -1007,7 +1043,15 @@ export class AgentSessionService {
       .limit(1)
       .all()
     if (!current) return { row: undefined, clearedTaskScheduleIds: [] }
-    if (patch.agentId !== undefined) this.assertAgentExistsTx(tx, patch.agentId)
+    if (patch.agentId !== undefined) {
+      const agent = this.assertAgentExistsTx(tx, patch.agentId)
+      if (
+        patch.agentId !== current.agentId &&
+        (current.featureKind === 'industrial-video' || agent.configuration.internal_kind === 'industrial-video')
+      ) {
+        throw DataApiErrorFactory.invalidOperation('update session', 'Industrial Video Agent bindings are fixed')
+      }
+    }
     if (patch.model !== undefined && patch.model !== null && !isUniqueModelId(patch.model)) {
       throw DataApiErrorFactory.invalidOperation('update session', `unknown model: ${patch.model}`)
     }
@@ -1082,6 +1126,12 @@ export class AgentSessionService {
     this.assertSessionHasNoMessagesTx(tx, id)
 
     if (source.type === AGENT_WORKSPACE_TYPE.USER) {
+      if (current.session.featureKind === 'industrial-video') {
+        throw DataApiErrorFactory.invalidOperation(
+          'update session workspace',
+          'Industrial Video requires a system workspace'
+        )
+      }
       const workspace = agentWorkspaceService.getRowByIdTx(tx, source.workspaceId)
       if (workspace.id === current.session.workspaceId) return
       // Repoint first, then drop the old system workspace so the session FK never dangles.
@@ -1134,6 +1184,7 @@ export class AgentSessionService {
       type: AgentSessionType
       id: string
       agentId: string | null
+      featureKind?: AgentSessionFeatureKind
       ownerSessionId?: string
       taskId?: string | null
       name: string

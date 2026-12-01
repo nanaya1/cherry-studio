@@ -74,6 +74,12 @@ import type { Provider } from '@shared/data/types/provider'
 import type { CherryToolMeta } from '@shared/data/types/uiParts'
 import { isExternalCliProvider } from '@shared/utils/provider'
 
+import {
+  INDUSTRIAL_VIDEO_PRODUCTION_PROMPT,
+  INDUSTRIAL_VIDEO_TOOLS,
+  INDUSTRIAL_VIDEO_BOUNDARY_REASON,
+  isIndustrialVideoToolAllowed
+} from '../industrialVideoExecutionPolicy'
 import type { ToolPolicySnapshot } from './ClaudeCodeSessionStateService'
 import {
   AUTO_COMPACT_TRIGGER_PCT,
@@ -184,6 +190,7 @@ export async function buildClaudeCodeSessionSettings(
     throw new Error(`Agent not found for session ${session.id}: ${session.agentId}`)
   }
   const agentConfig = agent.configuration
+  const industrialVideo = session.featureKind === 'industrial-video'
   const builtinRole = agentConfig?.builtin_role as string | undefined
   const builtinPluginDirectory = builtinRole ? getBuiltinAgentPluginDirectory(builtinRole) : undefined
   const linkedChannelSnapshot =
@@ -207,13 +214,14 @@ export async function buildClaudeCodeSessionSettings(
   const [agentDataPath, env, workspacePlugins] = await Promise.all([
     ensureAgentDataDirectory(application.getPath('feature.agents.data'), agent.id),
     buildEnvironment(provider, agent),
-    discoverPlugins(cwd, agent.id)
+    industrialVideo ? undefined : discoverPlugins(cwd, agent.id)
   ])
   const mcpWarm = await mcpWarmPromise
   const needsPrivateSkillPlugin = isExternalCliProvider(provider) || Boolean(builtinRole)
   const localPlugin = (pluginPath: string) => ({ type: 'local' as const, path: pluginPath, skipMcpDiscovery: true })
-  const plugins =
-    capabilities.environment === 'sealed'
+  const plugins = industrialVideo
+    ? undefined
+    : capabilities.environment === 'sealed'
       ? builtinPluginDirectory
         ? [localPlugin(builtinPluginDirectory)]
         : undefined
@@ -246,15 +254,17 @@ export async function buildClaudeCodeSessionSettings(
   // step 6 exposes the kb_* tools — a composer-only selection on an unbound agent still gets them, and
   // without the guidance the model would never emit the `[cite:id]` markers those results need.
   const knowledgeBaseScope = resolveKnowledgeBaseScope(agent.knowledgeBaseIds, options?.knowledgeBaseIds)
-  const systemPrompt = await buildSystemPrompt(
-    agent,
-    cwd,
-    agentDataPath,
-    knowledgeBaseScope,
-    disallowedTools,
-    options?.effectiveLanguage,
-    options?.promptModelName
-  )
+  const systemPrompt: ClaudeCodeSettings['systemPrompt'] = industrialVideo
+    ? { type: 'custom', prompt: INDUSTRIAL_VIDEO_PRODUCTION_PROMPT, snapshot: false }
+    : await buildSystemPrompt(
+        agent,
+        cwd,
+        agentDataPath,
+        knowledgeBaseScope,
+        disallowedTools,
+        options?.effectiveLanguage,
+        options?.promptModelName
+      )
 
   // 6. MCP servers (session + built-in)
   const mcpServers = buildMcpServers(
@@ -300,15 +310,17 @@ export async function buildClaudeCodeSessionSettings(
 
   // 8. Auto-approve allowlist for injected built-in MCP servers
   // Newer models omit task tracking from the SDK's default tool surface.
-  const finalAllowedTools = [
-    ...['TaskCreate', 'TaskGet', 'TaskUpdate', 'TaskList'].filter((name) => !disallowedTools.includes(name)),
-    ...adjustAllowedToolsForMcp(mountedServers, disallowedTools)
-  ]
+  const finalAllowedTools = industrialVideo
+    ? [...INDUSTRIAL_VIDEO_TOOLS]
+    : [
+        ...['TaskCreate', 'TaskGet', 'TaskUpdate', 'TaskList'].filter((name) => !disallowedTools.includes(name)),
+        ...adjustAllowedToolsForMcp(mountedServers, disallowedTools)
+      ]
 
   // 9. Skills — pass the SDK skill-name whitelist (managed skills enabled for this
   // agent + the workspace's own .claude/skills). The CLAUDE_CONFIG_DIR/skills mirror
   // is maintained by SkillService (install/uninstall/startup), not here.
-  const skills = await buildSkillWhitelist(agent, cwd, linkedChannelSnapshot !== null)
+  const skills = industrialVideo ? [] : await buildSkillWhitelist(agent, cwd, linkedChannelSnapshot !== null)
 
   // 10. Build settings
   const declaredContextWindow = options?.contextWindow
@@ -342,12 +354,12 @@ export async function buildClaudeCodeSessionSettings(
 
   const settings: ClaudeCodeSettings = {
     cwd,
-    additionalDirectories: [agentDataPath],
+    additionalDirectories: industrialVideo ? [] : [agentDataPath],
     env,
     pathToClaudeCodeExecutable: resolveClaudeExecutablePath(),
     systemPrompt,
     // Sealed agents exclude filesystem settings and native workspace instructions.
-    settingSources: capabilities.environment === 'sealed' ? [] : getSettingSources(provider),
+    settingSources: industrialVideo || capabilities.environment === 'sealed' ? [] : getSettingSources(provider),
     settings: {
       autoCompactEnabled: true,
       cleanupPeriodDays: CLAUDE_SESSION_RETENTION_DAYS,
@@ -367,7 +379,8 @@ export async function buildClaudeCodeSessionSettings(
     includePartialMessages: true,
     agentProgressSummaries: true,
     forwardSubagentText: true,
-    permissionMode: agentConfig?.permission_mode ?? 'default',
+    permissionMode: industrialVideo ? 'default' : (agentConfig?.permission_mode ?? 'default'),
+    ...(industrialVideo && { tools: ['Read', 'AskUserQuestion'] }),
     allowedTools: finalAllowedTools,
     disallowedTools,
     plugins,
@@ -527,6 +540,9 @@ async function buildToolPermissions(
   const canUseTool: CanUseTool = async (toolName, input, opts) => {
     if (opts.signal.aborted) {
       return { behavior: 'deny', message: 'Tool request was cancelled' }
+    }
+    if (session.featureKind === 'industrial-video' && !isIndustrialVideoToolAllowed(toolName)) {
+      return { behavior: 'deny', message: INDUSTRIAL_VIDEO_BOUNDARY_REASON }
     }
 
     // ExitPlanMode's normalized plan arrives here after the raw streamed `{}` input. Surface it
@@ -716,6 +732,7 @@ async function buildToolPermissions(
 
   const hooks = buildClaudeCodeHooks({
     sessionId: session.id,
+    industrialVideo: session.featureKind === 'industrial-video',
     cwd,
     agentDataPath,
     builtinRole,

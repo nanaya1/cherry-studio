@@ -424,6 +424,10 @@ export const aiRequestSchemas = {
     input: z.void(),
     output: z.strictObject({ sessionId: z.string().min(1) })
   }),
+  'ai.agent.industrial_video_session.create': defineRoute({
+    input: z.strictObject({ modelId: UniqueModelIdSchema }),
+    output: z.strictObject({ sessionId: z.string().min(1) })
+  }),
   'ai.agent.assistant_session.create': defineRoute({
     input: z.strictObject({ workspace: AgentSessionWorkspaceSourceSchema.optional() }),
     output: z.strictObject({ sessionId: z.string().min(1) })
