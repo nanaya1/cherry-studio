@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
-import { session, type Session } from 'electron'
+import { net, session, type Session } from 'electron'
 
 let dataSpace: { root: string; initialSessionRoot: string | undefined } | undefined
 
@@ -37,4 +37,9 @@ export function getDataSpaceSession(partition = '', options?: Electron.FromParti
         : session.fromPartition(partition)
       : session.defaultSession)
   )
+}
+
+export const fetchFromDataSpace: typeof net.fetch = (...args) => {
+  const scopedSession = getScopedDataSpaceSession()
+  return scopedSession ? scopedSession.fetch(...args) : net.fetch(...args)
 }

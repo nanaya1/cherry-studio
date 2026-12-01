@@ -1,6 +1,6 @@
-import { net } from 'electron'
 import WebSocket from 'ws'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import {
   downloadFileAsBase64,
@@ -275,7 +275,7 @@ class DiscordAdapter extends ChannelAdapter {
   // ─── Gateway Connection ───────────────────────────────────────
 
   private async getGatewayUrl(signal?: AbortSignal): Promise<string> {
-    const response = await net.fetch(`${DISCORD_API_BASE}/gateway/bot`, {
+    const response = await fetchFromDataSpace(`${DISCORD_API_BASE}/gateway/bot`, {
       headers: {
         Authorization: `Bot ${this.botToken}`,
         'User-Agent': USER_AGENT
@@ -675,7 +675,7 @@ class DiscordAdapter extends ChannelAdapter {
     content: string,
     ephemeral = false
   ): Promise<void> {
-    await net.fetch(`${DISCORD_API_BASE}/interactions/${interaction.id}/${interaction.token}/callback`, {
+    await fetchFromDataSpace(`${DISCORD_API_BASE}/interactions/${interaction.id}/${interaction.token}/callback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -686,7 +686,7 @@ class DiscordAdapter extends ChannelAdapter {
   }
 
   private async ackInteraction(interaction: DiscordInteraction): Promise<void> {
-    await net.fetch(`${DISCORD_API_BASE}/interactions/${interaction.id}/${interaction.token}/callback`, {
+    await fetchFromDataSpace(`${DISCORD_API_BASE}/interactions/${interaction.id}/${interaction.token}/callback`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: INTERACTION_CALLBACK_DEFERRED_CHANNEL_MESSAGE })
@@ -768,7 +768,7 @@ class DiscordAdapter extends ChannelAdapter {
     url: string,
     options?: { method?: string; body?: Record<string, unknown> | Record<string, unknown>[] }
   ): Promise<Response> {
-    const response = await net.fetch(url, {
+    const response = await fetchFromDataSpace(url, {
       method: options?.method ?? 'GET',
       headers: {
         Authorization: `Bot ${this.botToken}`,

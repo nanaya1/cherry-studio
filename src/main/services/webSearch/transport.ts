@@ -1,6 +1,5 @@
-import { net } from 'electron'
-
 import { WebSearchTransportError, type WebSearchTransport } from '@cherrystudio/web-search'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { defaultAppHeaders } from '@main/utils/http'
 
 export const electronWebSearchTransport: WebSearchTransport = {
@@ -20,7 +19,7 @@ export const electronWebSearchTransport: WebSearchTransport = {
             controller.abort()
           }, request.timeoutMs)
     try {
-      const response = await net.fetch(request.url, {
+      const response = await fetchFromDataSpace(request.url, {
         method: request.method,
         headers: { ...defaultAppHeaders(), ...request.headers },
         body: request.body,

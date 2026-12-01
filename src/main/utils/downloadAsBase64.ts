@@ -1,7 +1,7 @@
-import { net } from 'electron'
 import { fileTypeFromBuffer } from 'file-type'
 
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
 import { MB } from '@shared/utils/constants'
 
@@ -109,7 +109,7 @@ export async function downloadImageAsBase64(url: string): Promise<ImageAttachmen
   try {
     // Reject non-http(s) schemes and local/private hosts before fetching (SSRF guard).
     const safeUrl = sanitizeRemoteUrl(url)
-    const response = await net.fetch(safeUrl)
+    const response = await fetchFromDataSpace(safeUrl)
     if (!response.ok) {
       logger.warn('Failed to download image', { url, status: response.status })
       return null
@@ -150,7 +150,7 @@ export async function downloadImageAsBase64(url: string): Promise<ImageAttachmen
 export async function downloadFileAsBase64(url: string, filename: string): Promise<FileAttachment | null> {
   try {
     // Reject non-http(s) schemes and local/private hosts before fetching (SSRF guard).
-    const response = await net.fetch(sanitizeRemoteUrl(url))
+    const response = await fetchFromDataSpace(sanitizeRemoteUrl(url))
     if (!response.ok) {
       logger.warn('Failed to download file', { url, filename, status: response.status })
       return null

@@ -1,4 +1,4 @@
-import { net } from 'electron'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 
 import { LegacyHealthSchema, TasksHealthSchema, V1HealthSchema } from './schemas'
 import type { OpenMineruConnection, OpenMineruProbeResult } from './types'
@@ -12,7 +12,7 @@ export async function probeOpenMineru(
 
   try {
     for (const protocol of ['v1', 'legacy'] as const) {
-      const response = await net.fetch(`${connection.apiHost}/${protocol === 'v1' ? 'v1/health' : 'health'}`, {
+      const response = await fetchFromDataSpace(`${connection.apiHost}/${protocol === 'v1' ? 'v1/health' : 'health'}`, {
         headers: connection.apiKey ? { Authorization: `Bearer ${connection.apiKey}` } : undefined,
         redirect: 'manual',
         credentials: 'omit',

@@ -10,6 +10,7 @@ import { loggerService } from '@logger'
 import { installBundledDevtools } from '@main/core/devtools'
 import { BaseService, Conditional, Injectable, Phase, Priority, ServicePhase, when } from '@main/core/lifecycle'
 import { isDev } from '@main/core/platform'
+import { getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { isSensitiveKey, REDACTED, redactUrlParams } from '@shared/utils/redaction'
 
 const logger = loggerService.withContext('MainNetworkDevtoolsService')
@@ -152,7 +153,6 @@ export class MainNetworkDevtoolsService extends BaseService {
   private readonly clients = new Set<WebSocket>()
   private readonly allowedOrigins = new Set<string>()
   private originalFetch: typeof globalThis.fetch | undefined
-  private originalNetFetch: typeof net.fetch | undefined
   private originalHttpGet: typeof http.get | null = null
   private originalHttpRequest: typeof http.request | null = null
   private originalHttpsGet: typeof https.get | null = null
@@ -185,6 +185,8 @@ export class MainNetworkDevtoolsService extends BaseService {
    * Patching stays in onInit — it must cover requests made during early boot.
    */
   protected async onAllReady(): Promise<void> {
+    const scopedSession = getScopedDataSpaceSession()
+    if (scopedSession) this.patchNetFetch(scopedSession)
     await this.installPanel()
   }
 
@@ -251,11 +253,9 @@ export class MainNetworkDevtoolsService extends BaseService {
     })
   }
 
-  private patchNetFetch(): void {
-    if (typeof net.fetch !== 'function') return
-
-    this.originalNetFetch = net.fetch
-    const originalNetFetch = this.originalNetFetch
+  private patchNetFetch(owner: Pick<typeof net, 'fetch'> = net): void {
+    if (typeof owner.fetch !== 'function') return
+    const originalNetFetch = owner.fetch
 
     const monitoredNetFetch: typeof net.fetch = async (input, init) => {
       const startedAt = performance.now()
@@ -264,7 +264,7 @@ export class MainNetworkDevtoolsService extends BaseService {
       this.captureFetchRequestBodyFromRequest(id, input, description)
 
       try {
-        const response = await originalNetFetch.call(net, input, init)
+        const response = await originalNetFetch.call(owner, input, init)
         this.updateEvent(id, {
           ...getHttpStatusPatch(response.status, response.statusText),
           status: response.status,
@@ -286,10 +286,10 @@ export class MainNetworkDevtoolsService extends BaseService {
       }
     }
 
-    net.fetch = monitoredNetFetch
+    owner.fetch = monitoredNetFetch
     this.registerDisposable(() => {
-      if (net.fetch === monitoredNetFetch && this.originalNetFetch) {
-        net.fetch = this.originalNetFetch
+      if (owner.fetch === monitoredNetFetch) {
+        owner.fetch = originalNetFetch
       }
     })
   }

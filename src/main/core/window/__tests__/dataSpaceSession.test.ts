@@ -3,14 +3,20 @@ import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 
 const electron = vi.hoisted(() => {
-  const fromPath = vi.fn((root: string) => ({ storagePath: root }))
+  const scopedFetch = vi.fn()
+  const fromPath = vi.fn((root: string) => ({ storagePath: root, fetch: scopedFetch }))
   const fromPartition = vi.fn((name: string) => ({ name }))
-  return { defaultSession: { storagePath: 'original' }, fromPath, fromPartition }
+  return { defaultSession: { storagePath: 'original' }, fromPath, fromPartition, scopedFetch, netFetch: vi.fn() }
 })
 
-vi.mock('electron', () => ({ session: electron }))
+vi.mock('electron', () => ({ session: electron, net: { fetch: electron.netFetch } }))
 
-import { getDataSpaceSession, getScopedDataSpaceSession, selectDataSpaceSessions } from '../dataSpaceSession'
+import {
+  fetchFromDataSpace,
+  getDataSpaceSession,
+  getScopedDataSpaceSession,
+  selectDataSpaceSessions
+} from '../dataSpaceSession'
 
 it('keeps sessions scoped while reusing the original Electron context on return', () => {
   const guest = path.resolve('guest')
@@ -20,16 +26,19 @@ it('keeps sessions scoped while reusing the original Electron context on return'
   expect(getScopedDataSpaceSession('persist:webview')).toBeUndefined()
 
   selectDataSpaceSessions(account, guest)
-  expect(getDataSpaceSession()).toEqual({ storagePath: account })
-  expect(getDataSpaceSession('persist:webview')).toEqual({
+  expect(getDataSpaceSession()).toMatchObject({ storagePath: account })
+  expect(getDataSpaceSession('persist:webview')).toMatchObject({
     storagePath: path.join(account, 'Partitions', 'webview')
   })
-  expect(getDataSpaceSession('persist:miniapp:com.example.demo')).toEqual({
+  expect(getDataSpaceSession('persist:miniapp:com.example.demo')).toMatchObject({
     storagePath: path.join(account, 'Partitions', 'miniapp%3Acom.example.demo')
   })
   expect(() => getDataSpaceSession('persist:../webview')).toThrow('Unsupported data-space partition')
   getDataSpaceSession('private')
   const firstPartition = electron.fromPartition.mock.lastCall?.[0]
+  void fetchFromDataSpace('https://fixture.invalid')
+  expect(electron.scopedFetch).toHaveBeenCalledWith('https://fixture.invalid')
+  expect(electron.netFetch).not.toHaveBeenCalled()
 
   selectDataSpaceSessions(secondAccount, account)
   getDataSpaceSession('private')
@@ -42,4 +51,6 @@ it('keeps sessions scoped while reusing the original Electron context on return'
   getDataSpaceSession('persist:webview')
   expect(electron.fromPartition.mock.lastCall).toEqual(['persist:webview'])
   expect(electron.fromPath.mock.calls.map(([root]) => root)).not.toContain(guest)
+  void fetchFromDataSpace('https://fixture.invalid')
+  expect(electron.netFetch).toHaveBeenCalledWith('https://fixture.invalid')
 })

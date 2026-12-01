@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import { connect as tlsConnect } from 'node:tls'
 
-import { net } from 'electron'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 
 import { NETWORK_ERROR_CODES, type NetworkFailureKind, type NetworkLayerResult, type TlsPeerInfo } from './types'
 
@@ -107,7 +107,7 @@ export async function httpReach(
 ): Promise<NetworkLayerResult<{ readonly status: number }>> {
   const started = performance.now()
   // Production goes through Electron's stack; tests inject Node's fetch to hit a real loopback server.
-  const doFetch = init.fetchImpl ?? net.fetch
+  const doFetch = init.fetchImpl ?? fetchFromDataSpace
   try {
     const response = await doFetch(url, { method: init.method ?? 'HEAD', signal: init.signal, cache: 'no-store' })
     const durationMs = performance.now() - started

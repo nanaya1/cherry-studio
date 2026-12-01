@@ -1,3 +1,6 @@
+import { delay } from 'es-toolkit'
+
+import { loggerService } from '@logger'
 /**
  * Feishu App Registration via Device Flow.
  *
@@ -6,10 +9,7 @@
  *
  * Flow: init -> begin (returns QR URL) -> poll (returns client_id + client_secret)
  */
-import { net } from 'electron'
-import { delay } from 'es-toolkit'
-
-import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import type { FeishuDomain } from '@shared/data/types/channel'
 
 const logger = loggerService.withContext('FeishuAppRegistration')
@@ -39,7 +39,7 @@ async function postRegistration(baseUrl: string, params: Record<string, string>)
   // The Feishu registration API requires application/x-www-form-urlencoded,
   // matching the format used by @larksuiteoapi/openclaw-lark-tools.
   const body = new URLSearchParams(params).toString()
-  const res = await net.fetch(url, {
+  const res = await fetchFromDataSpace(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body

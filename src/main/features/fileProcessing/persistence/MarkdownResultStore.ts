@@ -1,7 +1,6 @@
-import { net } from 'electron'
-
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { atomicWriteFile } from '@main/utils/file'
 import { sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
 import type { AbsoluteFilePath } from '@shared/types/file'
@@ -60,7 +59,7 @@ class MarkdownResultStore {
 
       case 'remote-zip-url': {
         const safeDownloadUrl = sanitizeRemoteUrl(options.result.downloadUrl, options.result.configuredApiHost)
-        const response = await net.fetch(safeDownloadUrl, {
+        const response = await fetchFromDataSpace(safeDownloadUrl, {
           method: 'GET',
           redirect: 'error',
           signal: options.signal

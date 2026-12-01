@@ -1,11 +1,11 @@
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 
-import { net } from 'electron'
 import StreamZip from 'node-stream-zip'
 import * as z from 'zod'
 
 import { application } from '@application'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { findAllSkillDirectories, parseSkillMetadata } from '@main/utils/markdownParser'
 import { fetchRemoteFile } from '@main/utils/remoteFetch'
 import {
@@ -33,7 +33,7 @@ async function readMarketplace<T>(url: string, read: (response: Response) => Pro
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
-    const response = await net.fetch(url, { signal: controller.signal })
+    const response = await fetchFromDataSpace(url, { signal: controller.signal })
     if (!response.ok) throw new Error(`CherryIN HTTP ${response.status}`)
     return await read(response)
   } finally {

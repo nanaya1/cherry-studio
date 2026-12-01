@@ -1,6 +1,6 @@
-import { net } from 'electron'
 import type * as z from 'zod'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import { createPinnedDispatcher } from '@main/services/proxy/pinnedDispatcher'
 import { resolveRemoteFetchUrl, sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
@@ -14,7 +14,7 @@ export async function requestJson<T>(
   signal?: AbortSignal,
   body?: object
 ): Promise<T> {
-  const response = await net.fetch(`${connection.apiHost}${endpoint}`, {
+  const response = await fetchFromDataSpace(`${connection.apiHost}${endpoint}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       ...(connection.apiKey ? { Authorization: `Bearer ${connection.apiKey}` } : {}),

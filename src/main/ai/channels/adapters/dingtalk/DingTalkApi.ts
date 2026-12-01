@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
-import { net } from 'electron'
 import * as z from 'zod'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import type { FileAttachment } from '@main/utils/downloadAsBase64'
 import { SingleFlight } from '@shared/utils/async'
@@ -33,7 +33,7 @@ export class DingTalkApi {
   private async request(url: string, body: unknown, token?: string, method = 'POST'): Promise<Record<string, unknown>> {
     this.signal.throwIfAborted()
     try {
-      const response = await net.fetch(url, {
+      const response = await fetchFromDataSpace(url, {
         method,
         redirect: 'error',
         signal: AbortSignal.any([this.signal, AbortSignal.timeout(30_000)]),

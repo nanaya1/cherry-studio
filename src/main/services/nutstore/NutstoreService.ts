@@ -1,11 +1,11 @@
 import path from 'node:path'
 
-import { net } from 'electron'
 import { isNil, partial } from 'es-toolkit/compat'
 import { XMLParser } from 'fast-xml-parser'
 import { type FileStat } from 'webdav'
 
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { NUTSTORE_HOST } from '@shared/utils/nutstore'
 
 import { createOAuthUrl, decryptSecret } from './sso/lib/index.mjs'
@@ -64,7 +64,7 @@ export async function getDirectoryContents(token: string, target: string): Promi
   let currentUrl = `${NUTSTORE_HOST}${target}`
 
   while (true) {
-    const response = await net.fetch(currentUrl, {
+    const response = await fetchFromDataSpace(currentUrl, {
       method: 'PROPFIND',
       headers: {
         Authorization: `Basic ${token}`,

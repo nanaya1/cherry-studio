@@ -14,10 +14,11 @@ But some setup must happen even earlier — synchronously, with no lifecycle
 services available — because `application.bootstrap()` itself depends on it.
 Most importantly: `application.initPathRegistry()` is called from preboot
 in `main/main.ts` after userData resolution, the single-instance lock,
-Chromium flag setup, and crash telemetry setup. It calls `buildPathRegistry()`
-to build a frozen snapshot of the path registry by reading
-`app.getPath('userData')` and other Electron paths. So all
-`app.setPath('userData', …)` calls must complete **before**
+Chromium flag setup, and crash telemetry setup. It installs a frozen snapshot
+for the selected data space. The base data root holds the single-instance
+lock and remains Electron's `userData` and `sessionData` root during normal
+operation. Application paths and explicit Chromium sessions point at the
+selected guest or account directory. The base must be resolved **before**
 `application.initPathRegistry()` is called, and the registry must be
 initialized **before** `application.bootstrap()` (which asserts the registry
 exists and refuses to start otherwise).

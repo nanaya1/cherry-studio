@@ -44,7 +44,7 @@ configureChromiumFlags()
 configureRemoteDebugging()
 initCrashTelemetry()
 // Freeze the path registry — bootstrap() asserts this completed.
-application.initPathRegistry()
+application.initPathRegistry(personalProfile)
 const isolatedRestoreSession = relocation ? false : prepareBackupRestoreSession()
 initSentry()
 // Privileged schemes must be declared before the app is ready, and only ONCE per
@@ -88,7 +88,7 @@ const startApp = async () => {
   // bootstrap and IPC readiness. TODO(v2): decompose into per-service
   // ipcHandle/ipcOn inside lifecycle services.
   await registerIpc()
-  if (personalProfile === 'account') {
+  if (personalProfile?.kind === 'account') {
     void syncPersonalModelConfig().catch(() => logger.warn('Could not sync personal model configuration'))
   }
 }

@@ -16,6 +16,7 @@ import {
 } from '@main/core/lifecycle'
 import { buildPathRegistry, type PathKey, type PathMap, shouldAutoEnsure } from '@main/core/paths/pathRegistry'
 import { isDev, isLinux, isMac, isPortable, isWin } from '@main/core/platform'
+import { type PersonalDataSpace, setActivePersonalDataSpace } from '@main/core/preboot/userDataLocation'
 import {
   beginDataSpaceSenders,
   closeDataSpaceSenders,
@@ -151,11 +152,11 @@ export class Application {
    * one-shot startup pipelines (migration, legacy backup restore) carry
    * their own ad-hoc path logic and do not consume the registry either.
    */
-  public initPathRegistry(): void {
+  public initPathRegistry(dataSpace?: PersonalDataSpace): void {
     if (this.pathMap !== null) {
       throw new Error('initPathRegistry() called twice — path registry is already initialized')
     }
-    this.pathMap = buildPathRegistry()
+    this.pathMap = buildPathRegistry(dataSpace)
     logger.debug(`Path registry initialized with ${Object.keys(this.pathMap).length} entries`)
   }
 
@@ -301,9 +302,12 @@ export class Application {
     }
 
     const nextPaths = buildPathRegistry({ root, kind })
+    fs.mkdirSync(nextPaths['app.logs'], { recursive: true })
     this.lifecycleManager.prepareNextActivation()
+    loggerService.setLogsDir(nextPaths['app.logs'])
     this.canActivateDataSpace = false
     selectDataSpaceSessions(root, this.pathMap?.['app.session'])
+    setActivePersonalDataSpace({ root, kind })
     this.pathMap = nextPaths
     this.ensuredKeys.clear()
     this.isBootstrapped = false

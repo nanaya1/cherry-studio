@@ -1,9 +1,9 @@
 import { type CallToolResult, McpServer } from '@modelcontextprotocol/server'
-import { net } from 'electron'
 import * as z from 'zod'
 
 // inspired by https://dify.ai/blog/turn-your-dify-app-into-an-mcp-server
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 
 const logger = loggerService.withContext('DifyKnowledgeServer')
 
@@ -59,7 +59,7 @@ export function createDifyKnowledgeServer(difyKey: string, args: string[]): McpS
 async function performListKnowledges(difyKey: string, apiHost: string): Promise<CallToolResult> {
   try {
     const url = `${apiHost.replace(/\/$/, '')}/datasets`
-    const response = await net.fetch(url, {
+    const response = await fetchFromDataSpace(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${difyKey}`
@@ -106,7 +106,7 @@ async function performSearchKnowledge(
   try {
     const url = `${apiHost.replace(/\/$/, '')}/datasets/${id}/retrieve`
 
-    const response = await net.fetch(url, {
+    const response = await fetchFromDataSpace(url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${difyKey}`,

@@ -1,4 +1,4 @@
-import { app, net, shell } from 'electron'
+import { app, shell } from 'electron'
 import type { infer as Infer, ZodType } from 'zod'
 
 import { application } from '@application'
@@ -17,6 +17,7 @@ import {
   ServicePhase,
   Signal
 } from '@main/core/lifecycle'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import { getAppEdition } from '@main/utils/appEdition'
 import { CHERRY_CLOUD_MODEL_GROUP, CHERRY_CLOUD_PROVIDER_ID } from '@shared/data/presets/cherryai'
@@ -984,7 +985,7 @@ export class CherryCloudService extends BaseService {
   /** The plan catalog needs no session, so the model picker can offer paid models before sign-in. */
   public async getPublicPlans(): Promise<CherryCloudPublicPlanCatalog> {
     if (!ENABLE_CHERRY_OFFICIAL_SERVICES) throw new CherryCloudLoginUnavailableError()
-    const response = await net.fetch(`${resolveCherryCloudApiOrigin()}/api/v1/public/plans`, {
+    const response = await fetchFromDataSpace(`${resolveCherryCloudApiOrigin()}/api/v1/public/plans`, {
       redirect: 'error',
       signal: AbortSignal.timeout(CLOUD_CONTROL_REQUEST_TIMEOUT_MS)
     })
@@ -1543,7 +1544,7 @@ export class CherryCloudService extends BaseService {
     })
     for (const [name, value] of Object.entries(signature)) headers.set(name, value)
 
-    return net.fetch(url.toString(), {
+    return fetchFromDataSpace(url.toString(), {
       ...init,
       method,
       redirect: 'error',
@@ -1621,7 +1622,7 @@ export class CherryCloudService extends BaseService {
     let response: Response
     try {
       const timeoutSignal = AbortSignal.timeout(CLOUD_CONTROL_REQUEST_TIMEOUT_MS)
-      response = await net.fetch(`${resolveCherryCloudApiOrigin()}${path}`, {
+      response = await fetchFromDataSpace(`${resolveCherryCloudApiOrigin()}${path}`, {
         method: 'POST',
         redirect: 'error',
         headers: { 'Content-Type': 'application/json', ...signature },

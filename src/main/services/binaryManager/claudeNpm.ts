@@ -1,5 +1,6 @@
-import { net } from 'electron'
 import { valid as semverValid } from 'semver'
+
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 
 const PACKAGE_NAME = '@anthropic-ai/claude-code-win32-arm64'
 
@@ -16,7 +17,7 @@ export async function resolveClaudeNpmPackage(
 ): Promise<{ version: string; toolSpec: string }> {
   const base = registry.replace(/\/+$/, '')
   const version = semverValid(requested) ?? requested
-  const response = await net.fetch(`${base}/${PACKAGE_NAME}/${encodeURIComponent(version)}`, {
+  const response = await fetchFromDataSpace(`${base}/${PACKAGE_NAME}/${encodeURIComponent(version)}`, {
     signal: AbortSignal.timeout(30_000)
   })
   if (!response.ok) throw new Error(`Claude npm metadata request failed: HTTP ${response.status}`)
