@@ -2633,6 +2633,31 @@ describe('IndustrialVideoService', () => {
   })
 
   describe('config & session validation', () => {
+    it.each([
+      { serviceBase: undefined, buildBase: undefined, expected: 'http://36.150.116.248:8849' },
+      { serviceBase: undefined, buildBase: 'https://build.example/', expected: 'https://build.example' },
+      {
+        serviceBase: 'http://127.0.0.1:18324/',
+        buildBase: 'https://build.example/',
+        expected: 'http://127.0.0.1:18324'
+      }
+    ])('uses the configured or default service address $expected', ({ serviceBase, buildBase, expected }) => {
+      vi.stubEnv('SERVICE_BASE', serviceBase)
+      vi.stubEnv('MAIN_VITE_SERVICE_BASE', buildBase)
+      vi.stubEnv('SERVICE_TOKEN', 'configured-test-token')
+      const { service } = makeService(client, session)
+      expect(service.resolveConfig()).toMatchObject({ baseUrl: expected, token: 'configured-test-token' })
+    })
+
+    it('requires a configured token even with the default address', () => {
+      vi.stubEnv('SERVICE_BASE', undefined)
+      vi.stubEnv('MAIN_VITE_SERVICE_BASE', undefined)
+      vi.stubEnv('SERVICE_TOKEN', undefined)
+      vi.stubEnv('MAIN_VITE_SERVICE_TOKEN', undefined)
+      const { service } = makeService(client, session)
+      expect(service.resolveConfig()).toBeNull()
+    })
+
     it('reports configured/unconfigured via injected resolver', () => {
       const { service } = makeService(client, session)
       service.setTestDeps({ resolveConfig: () => null })

@@ -64,6 +64,8 @@ import {
 import { createIndustrialVideoMcpServer } from './industrialVideoTools'
 import { industrialVideoWorkbenchSecurity } from './industrialVideoWorkbenchSecurity'
 
+// MEA:industrial-video 用户沿用原分支的默认服务地址，部署时可覆盖。
+const DEFAULT_SERVICE_BASE = 'http://36.150.116.248:8849'
 const DEFAULT_TIMEOUT_MS = 30_000
 const PERSIST_KEY = 'industrial_video.records' as const
 // MEA:industrial-video 受控 workspace 内的持久去重索引（只存权威成片身份与本地路径）。
@@ -979,13 +981,13 @@ export class IndustrialVideoService extends BaseService {
 
   // ── Config resolution ──
 
-  /** Read the trusted service config from the main process env. `null` = unconfigured. */
+  /** Resolve the default service address and the main-process configuration. */
   resolveConfig(): IndustrialVideoServiceConfig | null {
     return this.resolveConfigFromEnv()
   }
 
   private resolveConfigFromEnv(): IndustrialVideoServiceConfig | null {
-    const baseUrl = process.env.SERVICE_BASE ?? process.env.MAIN_VITE_SERVICE_BASE
+    const baseUrl = process.env.SERVICE_BASE ?? process.env.MAIN_VITE_SERVICE_BASE ?? DEFAULT_SERVICE_BASE
     const token = process.env.SERVICE_TOKEN ?? process.env.MAIN_VITE_SERVICE_TOKEN
     if (!baseUrl || !token) return null
     const timeoutMs = Number.parseInt(
@@ -1005,7 +1007,7 @@ export class IndustrialVideoService extends BaseService {
     if (!config) {
       throw new IpcError(
         'IVIDEO_NOT_CONFIGURED',
-        'Industrial-video service is not configured: set SERVICE_BASE and SERVICE_TOKEN (no default is used).'
+        'Industrial-video service is not configured. Set SERVICE_TOKEN and check any SERVICE_BASE override.'
       )
     }
     return config
