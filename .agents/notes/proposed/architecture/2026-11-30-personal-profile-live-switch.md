@@ -32,6 +32,8 @@ Keep the Electron process, and rebuild space-owned services and windows on activ
 
 The macOS ARM64 probe used a copy of the local MEA Cowork 2.2.3 bundle with a test entry point and Electron 45.2.2. With `sessionData` fixed at the base data root, `session.fromPath()` reopened the guest root and account directories in place. Both rounds, including a cold launch, read the expected Cookie, localStorage and IndexedDB values for the main and WebView sessions. The bundle has an ad hoc signature and its Cookie-encryption fuse is disabled. Distribution-signed builds still require verification. [Packaged storage probe](../../../../scripts/packaging/profile-storage-probe/main.cjs)
 
+A follow-up macOS ARM64 packaged probe used an actual `<webview>` guest. The host supplied the per-space session in `will-attach-webview`, and the probe checked the attached guest session identity before reading storage. Both runs, including a cold launch, passed all ten native-window and guest checks each. The Windows report predates this guest-attachment check.
+
 The Windows 11 x64 probe passed at commit `d7c2d9e82c` using the pinned Electron 45.2.2 runtime and a probe `app.asar`. All six seed and control processes succeeded. Both verification processes, PIDs 580 and 32980, passed all ten checks in the guest → A → guest → B → guest sequence. The dedicated package was unsigned with Cookie encryption disabled. The production build stopped at the speech helper because the machine lacked the ATL C++ tools. These results support retaining the existing Chromium layout for implementation. Signed product builds and full AC2 remain release checks.
 
 ### First implementation layer

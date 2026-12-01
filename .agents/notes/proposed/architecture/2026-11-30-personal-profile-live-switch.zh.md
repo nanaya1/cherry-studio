@@ -32,6 +32,8 @@ Status: proposed
 
 macOS ARM64 探针使用了本地 MEA Cowork 2.2.3 打包副本、测试入口和 Electron 45.2.2。将 `sessionData` 固定在基础数据目录后，`session.fromPath()` 可以直接打开访客根目录和账号目录。两轮验证包含一次冷启动，主窗口和 WebView 会话均读到了预期的 Cookie、localStorage 和 IndexedDB 值。测试包使用临时签名，Cookie 加密开关处于关闭状态。正式签名发行包仍需验证。 [打包存储探针](../../../../scripts/packaging/profile-storage-probe/main.cjs)
 
+后续 macOS ARM64 打包探针使用真正的 `<webview>`。宿主在 `will-attach-webview` 中指定数据空间会话，探针先确认已附加的 guest 使用的是该会话，再读取存储。两轮包含一次冷启动，每轮十项窗口和 guest 检查全部通过。Windows 报告对应的是加入 guest 挂载检查前的版本。
+
 Windows 11 x64 探针在提交 `d7c2d9e82c` 上通过，使用锁定的 Electron 45.2.2 和探针 `app.asar`。六次数据写入和对照运行均成功。两轮验证进程 PID 分别为 580 和 32980，「访客 → A → 访客 → B → 访客」每轮十项检查均通过。专用包未签名，Cookie 加密关闭。机器缺少 ATL C++ 工具，产品打包在编译语音辅助程序时中止。这些结果支持实现沿用现有 Chromium 布局。正式签名产品包与完整 AC2 仍需在发布前验收。
 
 ### 首个实现层
