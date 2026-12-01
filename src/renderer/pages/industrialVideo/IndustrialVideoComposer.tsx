@@ -72,6 +72,7 @@ import { useIndustrialVideoAnalysis } from './useIndustrialVideoAnalysis'
 import { useIndustrialVideoProduction } from './useIndustrialVideoProduction'
 
 const defaultSettings = createIndustrialVideoSettings('marketing')
+export const NEW_INDUSTRIAL_VIDEO_DRAFT_KEY = 'industrial_video.session_draft.pending'
 const resolveIndustrialVideoReasoningEffort = (model: Model, effort: ReasoningEffortOption) =>
   Array.isArray(model.capabilities) ? resolveSupportedReasoningEffort(model, effort) : effort
 const demoVideos = [
@@ -129,9 +130,11 @@ function IndustrialVideoSessionComposer({
   onSessionCreated?: (sessionId: string) => void
 }) {
   const { t } = useTranslation()
-  const [draft] = useState(() =>
-    // 原整表读取：cacheService.getPersist('industrial_video.session_drafts')[sessionId]
-    sessionId ? cacheService.getPersist(`industrial_video.session_draft.${sessionId}`) : undefined
+  const draftKey = sessionId ? `industrial_video.session_draft.${sessionId}` : NEW_INDUSTRIAL_VIDEO_DRAFT_KEY
+  const [draft] = useState(
+    () =>
+      // 原整表读取：cacheService.getPersist('industrial_video.session_drafts')[sessionId]
+      cacheService.getPersist(draftKey) ?? undefined
   )
   // 保留兼容参数：前置分析入口移除后不再用于触发结果失效。
   void settingsKey
@@ -236,9 +239,9 @@ function IndustrialVideoSessionComposer({
     // cacheService.setPersist(`industrial_video.session_draft.${sessionId}`, { ... })
     // const nextDraft: CacheIndustrialVideoDraft = { ... }
     const nextDraft = buildDraft()
-    if (sessionId) cacheService.setPersist(`industrial_video.session_draft.${sessionId}`, nextDraft)
+    cacheService.setPersist(draftKey, nextDraft)
     onDraftChange?.(nextDraft)
-  }, [buildDraft, sessionId, onDraftChange])
+  }, [buildDraft, draftKey, onDraftChange])
   const [expanded, setExpanded] = useState(false)
   const [acceptPartial, setAcceptPartial] = useState(false)
   // const [showKnowledge, setShowKnowledge] = useState(false)

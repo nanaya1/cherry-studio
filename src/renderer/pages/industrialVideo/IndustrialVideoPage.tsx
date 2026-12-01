@@ -9,7 +9,7 @@ import { usePersistCache } from '@renderer/data/hooks/useCache'
 import type { AgentSessionEntity } from '@shared/data/api/schemas/agentSessions'
 import type { CacheIndustrialVideoDraft } from '@shared/data/cache/cacheValueTypes'
 
-import IndustrialVideoComposer from './IndustrialVideoComposer'
+import IndustrialVideoComposer, { NEW_INDUSTRIAL_VIDEO_DRAFT_KEY } from './IndustrialVideoComposer'
 import { createIndustrialVideoSettings } from './industrialVideoSettings'
 
 // MEA:industrial-video 会话切换重建内存草稿并终止旧分析。
@@ -94,8 +94,8 @@ function IndustrialVideoSessionPage({
   const [settings, setSettings] = useState(
     () =>
       // 原整表读取：cacheService.getPersist('industrial_video.session_drafts')[session.id]?.settings
-      (session ? cacheService.getPersist(`industrial_video.session_draft.${session.id}`)?.settings : undefined) ??
-      createIndustrialVideoSettings('marketing')
+      cacheService.getPersist(session ? `industrial_video.session_draft.${session.id}` : NEW_INDUSTRIAL_VIDEO_DRAFT_KEY)
+        ?.settings ?? createIndustrialVideoSettings('marketing')
   )
 
   // MEA:industrial-video 视频不覆盖普通入口的最近会话。

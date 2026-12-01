@@ -9,6 +9,7 @@ import { BUILTIN_AGENT_ROLE } from '@shared/ai/builtinAgent'
 import { AGENTS_MAX_LIMIT } from '@shared/data/api/schemas/agents'
 import type { CacheIndustrialVideoDraft } from '@shared/data/cache/cacheValueTypes'
 
+import { NEW_INDUSTRIAL_VIDEO_DRAFT_KEY } from './IndustrialVideoComposer'
 import IndustrialVideoPage from './IndustrialVideoPage'
 
 export default function NewIndustrialVideoPage() {
@@ -39,6 +40,7 @@ export default function NewIndustrialVideoPage() {
   )
   const openSession = useCallback(
     (sessionId: string) => {
+      cacheService.deletePersist(NEW_INDUSTRIAL_VIDEO_DRAFT_KEY)
       void navigate({
         // to: '/app/agents/industrial-video',
         to: '/app/agents',

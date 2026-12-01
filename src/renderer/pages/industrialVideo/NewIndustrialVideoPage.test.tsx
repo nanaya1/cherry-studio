@@ -165,6 +165,26 @@ describe('工业视频真实新建路由', () => {
     view.unmount()
   })
 
+  it('切到其他页面再返回时恢复尚未发送的新会话草稿', async () => {
+    const user = userEvent.setup()
+    const first = await openEntry()
+    await user.type(await screen.findByRole('textbox', { name: '视频需求' }), '切换后仍需保留的文档说明')
+    await user.click(screen.getByRole('tab', { name: 'industrial_video.assembly' }))
+    await waitFor(() =>
+      expect(cacheService.getPersist('industrial_video.session_draft.pending')).toMatchObject({
+        requirement: '切换后仍需保留的文档说明',
+        settings: expect.objectContaining({ type: 'assembly' })
+      })
+    )
+
+    first.unmount()
+    await openEntry()
+
+    expect(screen.getByRole('textbox', { name: '视频需求' })).toHaveValue('切换后仍需保留的文档说明')
+    expect(screen.getByRole('heading', { name: 'industrial_video.create.assembly' })).toBeVisible()
+    expect(mocks.reuseOrCreateSession).not.toHaveBeenCalled()
+  })
+
   it('提交需求后启动普通 Agent 流并进入普通详情，携带设置快照及任务指令', async () => {
     let finishStream!: (value: unknown) => void
     vi.mocked(ipcApi.request).mockImplementation(async (channel) => {
