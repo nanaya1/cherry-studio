@@ -8,8 +8,7 @@
  * pass that writes over any of them is not extra hardening, it is a silent replacement.
  */
 
-import { session } from 'electron'
-
+import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 export const MINI_APP_PARTITION_PREFIX = 'persist:miniapp:'
 
 export function miniAppPartition(appId: string): string {
@@ -50,7 +49,7 @@ export function miniAppIdOfPartition(partition: string): string {
  * can prepare and attach on any appId it names.
  */
 export async function clearMiniAppPartition(appId: string): Promise<void> {
-  const sess = session.fromPartition(miniAppPartition(appId))
+  const sess = getDataSpaceSession(miniAppPartition(appId))
   await sess.clearStorageData()
   await sess.clearCache()
   // `clearCodeCaches`, plural — the singular does not exist on Session.

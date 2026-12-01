@@ -85,6 +85,32 @@ beforeEach(() => {
 })
 
 describe('MiniAppRuntimeService', () => {
+  it('drains a pending partition preparation and releases its protocol before reactivation', async () => {
+    const { installNetworkPolicy } = await import('../network')
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    vi.mocked(installNetworkPolicy).mockImplementationOnce(() => {
+      started.resolve()
+      return finish.promise
+    })
+    const original = new MiniAppRuntimeService()
+    original.recovered.resolve(new Set())
+    const preparing = original.ensurePartition('com.example.a')
+    await started.promise
+    const stop = original._doStop()
+    expect(original.isPartitionReady('com.example.a')).toBe(false)
+    finish.resolve()
+    await stop
+    await preparing
+    await original._doDestroy()
+    expect(original.isPartitionReady('com.example.a')).toBe(false)
+
+    const next = new MiniAppRuntimeService()
+    next.recovered.resolve(new Set())
+    await expect(next.ensurePartition('com.example.a')).resolves.toBeUndefined()
+    expect(next.isPartitionReady('com.example.a')).toBe(true)
+  })
+
   it('registers the protocol once per partition', async () => {
     const svc = new MiniAppRuntimeService()
     // `onReady` resolves this after startup recovery, and `ensurePartition` waits on it so

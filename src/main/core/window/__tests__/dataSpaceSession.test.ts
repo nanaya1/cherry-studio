@@ -24,6 +24,9 @@ it('keeps sessions scoped while reusing the original Electron context on return'
   expect(getDataSpaceSession('persist:webview')).toEqual({
     storagePath: path.join(account, 'Partitions', 'webview')
   })
+  expect(getDataSpaceSession('persist:miniapp:com.example.demo')).toEqual({
+    storagePath: path.join(account, 'Partitions', 'miniapp%3Acom.example.demo')
+  })
   expect(() => getDataSpaceSession('persist:../webview')).toThrow('Unsupported data-space partition')
   getDataSpaceSession('private')
   const firstPartition = electron.fromPartition.mock.lastCall?.[0]

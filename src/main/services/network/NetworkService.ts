@@ -1,7 +1,8 @@
-import { net, session } from 'electron'
+import { net } from 'electron'
 
 import { application } from '@application'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 
 import { builtinEndpoints } from './endpoints'
 import { httpReach, resolveHost, tlsHandshake } from './probes'
@@ -55,7 +56,7 @@ export class NetworkService extends BaseService {
 
   async effectiveProxy(url: string): Promise<ProxyInUse> {
     const snapshot = await application.get('ProxyService').getAppliedSnapshot()
-    const effective = await session.defaultSession.resolveProxy(url)
+    const effective = await getDataSpaceSession().resolveProxy(url)
     let mismatch: ProxyInUse['mismatch']
     if (!snapshot.converged) mismatch = 'apply_failed'
     else if (snapshot.mode === 'custom' && !snapshot.hasConfiguredUrl) mismatch = 'custom_without_url'

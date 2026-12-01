@@ -1,12 +1,12 @@
 import { mkdir, rm } from 'node:fs/promises'
 
 import type { WebContents } from 'electron'
-import { session as electronSession } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, type Disposable, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isAppRendererUrl } from '@main/core/security/validateSender'
+import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { WindowType } from '@main/core/window/types'
 import { MediaKind } from '@main/services/mediaProtocol'
 import type { LocalTranscriptionModelId, LocalSpeechModelId } from '@shared/ai/localVoice'
@@ -1353,11 +1353,12 @@ export class VoiceSessionService extends BaseService {
       }
       callback(this.canUseNonMediaPermission(webContents, permission, details.requestingUrl, details.isMainFrame))
     }
-    electronSession.defaultSession.setPermissionCheckHandler(check)
-    electronSession.defaultSession.setPermissionRequestHandler(request)
+    const browserSession = getDataSpaceSession()
+    browserSession.setPermissionCheckHandler(check)
+    browserSession.setPermissionRequestHandler(request)
     this.registerDisposable(() => {
-      electronSession.defaultSession.setPermissionCheckHandler(null)
-      electronSession.defaultSession.setPermissionRequestHandler(null)
+      browserSession.setPermissionCheckHandler(null)
+      browserSession.setPermissionRequestHandler(null)
     })
   }
 
