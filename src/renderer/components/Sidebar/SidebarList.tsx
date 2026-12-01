@@ -156,7 +156,7 @@ function FullList({ entries, active, onReorder, onContextMenuOpenChange }: ListP
                     entry.presentation === 'history' &&
                       'min-h-7.5 pl-6 text-[12px] text-muted-foreground hover:text-foreground data-[active=true]:bg-resource-list-row-selected data-[active=true]:text-resource-list-row-selected-foreground data-[active=true]:font-medium',
                     (!entry.presentation || entry.presentation === 'default') &&
-                      '[&>span:first-child]:text-muted-foreground data-[active=true]:bg-resource-list-row-selected data-[active=true]:text-resource-list-row-selected-foreground data-[active=true]:font-medium data-[active=true]:[&>span:first-child]:text-resource-list-row-selected-foreground'
+                      'data-[active=true]:bg-resource-list-row-selected data-[active=true]:text-resource-list-row-selected-foreground data-[active=true]:font-medium'
                   )}
                 />
               </EntryContextMenu>
