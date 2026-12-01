@@ -60,16 +60,20 @@ it('管理员通过一次性票据进入创建页，源Token只送认证服务�
   })
 })
 
-it('网页管理详情继续使用原固定链接，不签发登录票据', async () => {
+it('网页管理详情经同一票据回调直达目标库，源Token只送认证服务而不进入URL', async () => {
+  vi.stubEnv('MAIN_VITE_ORG_WEB_BASE_URL', 'https://web.test/admin/')
   await openKnowledgeWebManagement(auth as unknown as OrgAuthManager, {
     id: '00000000-0000-0000-0000-000000000001',
     create: false
   })
   const url = new URL(vi.mocked(shell.openExternal).mock.calls[0][0])
-  expect(url.pathname).toBe('/knowledge/00000000-0000-0000-0000-000000000001')
-  expect(Object.fromEntries(url.searchParams)).toEqual({ clientTenantId: '20', clientUserId: '7' })
-  expect(url.hash).toBe('')
-  expect(fetchMock).not.toHaveBeenCalled()
+  expect(url.pathname).toBe('/admin/client/callback')
+  expect(url.search).toBe('')
+  expect(url.hash).toBe(`#ticket=${ticket}&target=00000000-0000-0000-0000-000000000001`)
+  expect(url.href).not.toContain('secret-token')
+  const [endpoint, init] = fetchMock.mock.calls[0]
+  expect(String(endpoint)).toBe('https://management.test/api/v1/client/auth/web-ticket')
+  expect(init).toMatchObject({ method: 'POST', headers: { token: 'secret-token' } })
 })
 
 it.each([{ userId: '8' }, { tenantId: '21' }, { ticket: '../redirect' }, { expiresIn: 0 }])(

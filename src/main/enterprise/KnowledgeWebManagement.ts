@@ -32,8 +32,8 @@ export async function openKnowledgeWebManagement(
     throw new Error(t('enterprise.knowledge.web.invalid_url'))
   }
   if (!root.pathname.endsWith('/')) root.pathname += '/'
-  if (target.create) {
-    // MEA:enterprise-knowledge-page 创建入口使用短期票据，源Token始终只发送给原认证服务。
+  if (target.create || (target.id && !target.create)) {
+    // MEA:enterprise-knowledge-page 创建与网页管理入口使用短期票据，源Token始终只发送给原认证服务。
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 30_000)
     let ticket: string
@@ -77,7 +77,10 @@ export async function openKnowledgeWebManagement(
       clearTimeout(timeout)
     }
     const callback = new URL('client/callback', root)
-    callback.hash = new URLSearchParams({ ticket }).toString()
+    const fragment = new URLSearchParams({ ticket })
+    // MEA:enterprise-knowledge-page 网页管理详情经同一票据回调直达目标库；target是库UUID非凭据。
+    if (target.id && !target.create) fragment.set('target', target.id)
+    callback.hash = fragment.toString()
     auth.assertLease(lease)
     try {
       await shell.openExternal(callback.href)
@@ -88,15 +91,15 @@ export async function openKnowledgeWebManagement(
     auth.assertLease(lease)
     return
   }
-  const url = new URL(target.id && !target.create ? `knowledge/${target.id}` : 'knowledge', root)
-  url.searchParams.set('clientTenantId', session.tenantId)
-  url.searchParams.set('clientUserId', session.userId)
-  // 创建跳转已由上方一次性票据接管，保留原实现便于对照回退。
+  // 创建与网页管理详情均已由一次性票据接管，保留原固定链接实现便于对照回退。
+  // const url = new URL(target.id && !target.create ? `knowledge/${target.id}` : 'knowledge', root)
+  // url.searchParams.set('clientTenantId', session.tenantId)
+  // url.searchParams.set('clientUserId', session.userId)
   // if (target.create) {
   //   url.searchParams.set('category', 'public')
   //   url.searchParams.set('action', 'create')
   // }
-  auth.assertLease(lease)
-  await shell.openExternal(url.href)
-  auth.assertLease(lease)
+  // auth.assertLease(lease)
+  // await shell.openExternal(url.href)
+  // auth.assertLease(lease)
 }
