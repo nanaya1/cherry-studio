@@ -81,6 +81,12 @@ describe('AgentComposerSlot', () => {
     )
   })
 
+  it('keeps production-only work from taking over the live response state', () => {
+    render(<AgentComposerSlot {...baseProps} taskBusy sendDisabled={false} />)
+
+    expect(agentComposerPropsMock.last).toMatchObject({ isStreaming: false, sendDisabled: true })
+  })
+
   it('mounts the real composer after agent metadata resolves', async () => {
     const activeAgent = { id: 'agent-1', model: 'provider::model-1' } as any
     const activeModel = { id: 'provider::model-1', name: 'Model 1' } as any

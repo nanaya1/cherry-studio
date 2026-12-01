@@ -572,6 +572,11 @@ export const industrialVideoRequestSchemas = {
     output: z.object({ scriptPath: z.string(), storyboardPath: z.string() })
   }),
 
+  'industrial_video.recheck_full_script': defineRoute({
+    input: z.strictObject({ sessionId: sessionIdField }),
+    output: z.strictObject({ resolved: z.boolean() })
+  }),
+
   'industrial_video.get_records': defineRoute({
     input: z
       .object({

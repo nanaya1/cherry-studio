@@ -139,6 +139,8 @@ export const industrialVideoHandlers: IpcHandlersFor<typeof industrialVideoReque
   'industrial_video.upload': async (input) => application.get('IndustrialVideoService').upload(input),
   'industrial_video.snapshot_save': async (input) => application.get('IndustrialVideoService').snapshotSave(input),
   'industrial_video.get_records': async (input) => application.get('IndustrialVideoService').getRecords(input),
+  'industrial_video.recheck_full_script': async (input) =>
+    application.get('IndustrialVideoService').recheckFullScript(input),
   'industrial_video.delivery_mark_viewed': async (input) =>
     application.get('IndustrialVideoService').markDeliveryViewed(input),
   'industrial_video.workbench_open': async (input) => application.get('IndustrialVideoService').workbenchOpen(input),

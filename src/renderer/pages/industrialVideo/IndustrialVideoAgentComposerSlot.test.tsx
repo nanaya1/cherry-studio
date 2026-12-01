@@ -20,7 +20,7 @@ function IndustrialVideoAgentComposerSlot(props: ComponentProps<typeof Industria
 const state = vi.hoisted(() => ({
   record: null as {
     state: string
-    unknownSubmissions: unknown[]
+    unknownSubmissions: { operation?: string }[]
     control?: { phase: string; stopRequested: boolean; epoch?: number }
   } | null,
   job: null as { status: string } | null,
@@ -166,6 +166,21 @@ describe('industrial video server execution guard', () => {
     render(<IndustrialVideoAgentComposerSlot {...baseProps} />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'send' })).toBeEnabled())
     expect(screen.queryByRole('button', { name: 'stop' })).not.toBeInTheDocument()
+  })
+
+  it('全文待核实可手动刷新，核实失败并释放后允许继续原任务', async () => {
+    state.record = {
+      state: 'planning',
+      unknownSubmissions: [{ operation: 'full_script_task_submit' }],
+      control: { phase: 'reconcile_required', stopRequested: false }
+    }
+    const { rerender } = render(<IndustrialVideoAgentComposerSlot {...baseProps} />)
+    expect(screen.getByRole('button', { name: 'send' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'industrial_video.task.refresh' }))
+    expect(request).toHaveBeenCalledWith('industrial_video.recheck_full_script', { sessionId: baseProps.sessionId })
+    state.record = { state: 'failed', unknownSubmissions: [], control: { phase: 'idle', stopRequested: false } }
+    rerender(<IndustrialVideoAgentComposerSlot {...baseProps} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'send' })).toBeEnabled())
   })
 
   it('停止待对账显示禁用发送按钮，已核实 stopped 才允许发送', async () => {

@@ -119,7 +119,8 @@ function AgentComposerSlot({
         canChangeModel={!isEditing}
         sendMessage={isEditing ? resendEditedMessage : sendMessage}
         stop={stop}
-        isStreaming={!isEditing && (isStreaming || Boolean(taskBusy))}
+        // isStreaming={!isEditing && (isStreaming || Boolean(taskBusy))}
+        isStreaming={!isEditing && isStreaming}
         messages={isEditing ? undefined : messages}
         sendDisabled={
           binary.blocked || sendDisabled || taskBusy || taskStopping || (isEditing && (isStreaming || editBusy))
