@@ -3,6 +3,7 @@ import { nativeTheme, systemPreferences } from 'electron'
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { isMac } from '@main/core/platform'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { openRequestPath } from '@main/services/file'
 import { regionService } from '@main/services/RegionService'
 import {
@@ -42,7 +43,7 @@ export const systemHandlers: IpcHandlersFor<typeof systemRequestSchemas> = {
   'system.get_native_theme': async () => (nativeTheme.shouldUseDarkColors ? ThemeMode.dark : ThemeMode.light),
   'system.toggle_dev_tools': async (_input, { senderId }) => {
     if (!senderId) return
-    const webContents = application.get('WindowManager').getWindow(senderId)?.webContents
+    const webContents = getWindowRenderer(application.get('WindowManager').getWindow(senderId))
     if (!webContents) return
     if (webContents.isDevToolsOpened()) {
       webContents.closeDevTools()

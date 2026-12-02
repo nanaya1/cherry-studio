@@ -6,6 +6,7 @@ import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { getDataSpaceSession, getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { getAppLanguage, t } from '@main/i18n'
 import type { WindowId } from '@shared/ipc/types'
 import type { WebviewAnnotation, WebviewAnnotationTarget } from '@shared/types/webviewAnnotation'
@@ -276,7 +277,8 @@ export class WebviewService extends BaseService {
 
     const hostWindow = senderId ? application.get('WindowManager').getWindow(senderId) : undefined
 
-    if (!hostWindow || guest.getType?.() !== 'webview' || guest.hostWebContents !== hostWindow.webContents) {
+    const host = getWindowRenderer(hostWindow)
+    if (!host || guest.getType?.() !== 'webview' || guest.hostWebContents !== host) {
       throw new Error('The caller does not own this webview')
     }
 

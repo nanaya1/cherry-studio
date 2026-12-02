@@ -50,13 +50,13 @@ interface MockBrowserWindow {
   center: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   getTitle: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   setTitleBarOverlay: ReturnType<typeof vi.fn<(...args: any[]) => any>>
-  loadURL: ReturnType<typeof vi.fn<(...args: any[]) => any>>
-  loadFile: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   once: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   on: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   emit: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   removeAllListeners: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   webContents: {
+    loadFile: ReturnType<typeof vi.fn<(...args: any[]) => any>>
+    loadURL: ReturnType<typeof vi.fn<(...args: any[]) => any>>
     send: ReturnType<typeof vi.fn<(...args: any[]) => any>>
     sendInputEvent: ReturnType<typeof vi.fn<(...args: any[]) => any>>
     isCrashed: ReturnType<typeof vi.fn<(...args: any[]) => any>>
@@ -100,8 +100,6 @@ function createMockBrowserWindow(): MockBrowserWindow {
     center: vi.fn(),
     getTitle: vi.fn(() => 'Test Window'),
     setTitleBarOverlay: vi.fn(),
-    loadURL: vi.fn(() => Promise.resolve()),
-    loadFile: vi.fn(() => Promise.resolve()),
     once: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
       if (!listeners.has(event)) listeners.set(event, [])
       listeners.get(event)!.push(cb)
@@ -120,6 +118,8 @@ function createMockBrowserWindow(): MockBrowserWindow {
       listeners.clear()
     }),
     webContents: {
+      loadFile: vi.fn(() => Promise.resolve()),
+      loadURL: vi.fn(() => Promise.resolve()),
       send: vi.fn(),
       sendInputEvent: vi.fn(),
       isCrashed: vi.fn(() => false),

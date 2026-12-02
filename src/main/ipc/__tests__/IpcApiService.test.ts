@@ -17,7 +17,7 @@ const dispatchMock = vi.fn()
 const sendSpy = vi.fn()
 let windowManager: {
   getWindowIdByWebContents: ReturnType<typeof vi.fn<(...args: any[]) => any>>
-  getWindow: ReturnType<typeof vi.fn<(...args: any[]) => any>>
+  getWindowContents: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   broadcast: ReturnType<typeof vi.fn<(...args: any[]) => any>>
 }
 
@@ -48,7 +48,7 @@ beforeEach(() => {
   BaseService.resetInstances()
   windowManager = {
     getWindowIdByWebContents: vi.fn(() => 'win-7'),
-    getWindow: vi.fn(() => ({ isDestroyed: () => false, webContents: { send: sendSpy } })),
+    getWindowContents: vi.fn(() => ({ send: sendSpy })),
     broadcast: vi.fn()
   }
   appGetMock.mockImplementation((name: string) => {
@@ -149,23 +149,10 @@ describe('IpcApiService event sending', () => {
   })
 
   it('send() is a no-op when the target window is already gone', () => {
-    windowManager.getWindow.mockReturnValue(undefined)
+    windowManager.getWindowContents.mockReturnValue(undefined)
     const svc = makeService()
     expect(() =>
       (svc.send as unknown as (id: string, e: string, p: unknown) => void)('win-gone', 'window.resized', {})
-    ).not.toThrow()
-    expect(sendSpy).not.toHaveBeenCalled()
-  })
-
-  it('send() is a no-op when the window is destroyed but not yet unregistered (the close gap)', () => {
-    // getWindow() reads the registry without filtering destroyed windows; destroy() is
-    // synchronous but the 'closed' handler that unregisters runs a tick later, so a
-    // directed send in that gap would hit a destroyed webContents and throw. Match the
-    // WindowManager.broadcast "skips destroyed" contract.
-    windowManager.getWindow.mockReturnValue({ isDestroyed: () => true, webContents: { send: sendSpy } })
-    const svc = makeService()
-    expect(() =>
-      (svc.send as unknown as (id: string, e: string, p: unknown) => void)('win-dying', 'window.resized', {})
     ).not.toThrow()
     expect(sendSpy).not.toHaveBeenCalled()
   })
