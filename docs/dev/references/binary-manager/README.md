@@ -139,10 +139,10 @@ The request routes and events are the IpcApi schema in `src/shared/ipc/schemas/b
 
 mise's `github:` backend hits the GitHub releases API to resolve versions. The unauthenticated limit is 60 requests per hour per IP, which is easy to exhaust behind shared NAT.
 
-`BinaryManager.buildIsolatedEnv()` does not forward ambient `GITHUB_TOKEN` or `GH_TOKEN` values. Users can explicitly opt in through the `githubToken` field of the `feature.binary.install_settings` preference or by setting `CHERRY_GITHUB_TOKEN`; BinaryManager forwards the selected explicit value to mise as `GITHUB_TOKEN`.
+Users can opt in through the `githubToken` field of the `feature.binary.install_settings` preference or by setting `MEA_COWORK_GITHUB_TOKEN`. BinaryManager also accepts the legacy `CHERRY_GITHUB_TOKEN` when the new variable is unset or empty. The preference takes precedence over both variables. BinaryManager forwards the selected value to mise as `GITHUB_TOKEN` and ignores ambient `GITHUB_TOKEN` and `GH_TOKEN` values.
 
 ```bash
-export CHERRY_GITHUB_TOKEN=ghp_xxx
+export MEA_COWORK_GITHUB_TOKEN=ghp_xxx
 ```
 
 ## China mirrors and advanced install settings

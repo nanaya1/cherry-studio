@@ -41,7 +41,7 @@ parameter names, enums, and required fields. Read it before every call.
   and report the capability absent. If discovery is unavailable or fails, report that
   limitation instead of asserting nonexistence. Never pretend a call succeeded or
   fabricate a result.
-- **Don't reach around Cherry's mutation boundaries.** Knowledge bases, IM channels,
+- **Don't reach around MEA Cowork's mutation boundaries.** Knowledge bases, IM channels,
   schedules, managed CLIs, skills, and registered MCP servers are mutated only through
   these tools. Do not shell out to `npm install`, `git clone`, `crontab`, or hand-edit
   knowledge or MCP settings files to accomplish these — the tool does bookkeeping (registration, scoping, approval, sync)
@@ -63,13 +63,13 @@ parameter names, enums, and required fields. Read it before every call.
 | --- | --- | --- |
 | Look up current/online facts, news, docs | `mcp__meacowork-tools__web_search` → `mcp__meacowork-tools__web_fetch` | [web.md](references/web.md) |
 | Browser interaction (click, forms, screenshots) | Automation REPL when Browser is enabled; load `meacowork-browser` | [web.md](references/web.md) |
-| Native desktop applications (open, type, click, screenshots) | Automation REPL when Computer Use is enabled; load `cherry-computer` | [automation.md](references/automation.md) |
+| Native desktop applications (open, type, click, screenshots) | Automation REPL when Computer Use is enabled; load `meacowork-computer` | [automation.md](references/automation.md) |
 | Answer from the user's own documents | `mcp__meacowork-tools__kb_list` → `mcp__meacowork-tools__kb_search` → `mcp__meacowork-tools__kb_read` | [knowledge.md](references/knowledge.md) |
 | Add / delete / re-index knowledge | `mcp__meacowork-tools__kb_manage` (resolve IDs first; needs approval) | [knowledge.md](references/knowledge.md) |
 | Read or convert a local document | `mcp__meacowork-tools__to_markdown` → read the returned temporary Markdown path as needed | [documents.md](references/documents.md) |
 | Recall a past fact, correction, or preference | Server `agent-memory`, tool `memory` (`search`) before re-asking; resolve callable name above | [memory.md](references/memory.md) |
 | Save durable knowledge vs. a one-off event | Server `agent-memory`, tool `memory` (`update` vs. `append`); resolve callable name above | [memory.md](references/memory.md) |
-| Schedule a recurring / future task | `mcp__meacowork-tools__cron` (Cherry scheduling only) | [autonomy.md](references/autonomy.md) |
+| Schedule a recurring / future task | `mcp__meacowork-tools__cron` (MEA Cowork scheduling only) | [autonomy.md](references/autonomy.md) |
 | Proactively message the user or send a file | `mcp__meacowork-tools__notify` (needs configured recipients) | [autonomy.md](references/autonomy.md) |
 | Inspect / connect / repair IM channels, rename agent | `mcp__meacowork-tools__config` | [autonomy.md](references/autonomy.md) |
 | Rename the current or another Agent Session | `mcp__meacowork-tools__session_rename` | [sessions.md](references/sessions.md) |

@@ -1,10 +1,9 @@
 {
   "schemaVersion": 1,
   "package": {
-    "name": "MEA Cowork",
+    "name": "MEACowork",
     "version": "2.2.3",
-    "description": "A powerful AI assistant for producer.",
-    "homepage": "https://github.com/nanaya1/mea-cowork"
+    "description": "A powerful AI assistant for producer."
   },
   "routes": {
     "primary": [
@@ -23,10 +22,6 @@
       {
         "id": "paintings",
         "path": "/app/paintings"
-      },
-      {
-        "id": "marketplace",
-        "path": "/app/marketplace"
       },
       {
         "id": "translate",
@@ -65,9 +60,13 @@
       "/app/knowledge",
       "/app/launchpad",
       "/app/marketplace",
+      "/app/new-task",
       "/app/notes",
       "/app/release-notes",
+      "/app/resources",
       "/app/scheduled-tasks",
+      "/app/skills-connectors",
+      "/app/toolbox",
       "/app/translate",
       "/settings/about",
       "/settings/api-gateway",
@@ -91,6 +90,7 @@
       "/settings/prompts",
       "/settings/provider",
       "/settings/quick-assistant",
+      "/settings/remote-knowledge",
       "/settings/scheduled-tasks",
       "/settings/screenshot",
       "/settings/search",
@@ -104,6 +104,7 @@
       "/settings/websearch",
       "/app/mini-app/$appId",
       "/app/paintings/$",
+      "/app/scheduled-tasks/$taskId",
       "/settings/mcp/$",
       "/settings/mcp/builtin",
       "/settings/mcp/marketplaces",
@@ -877,12 +878,12 @@
     }
   ],
   "providers": {
-    "version": "a6291a3a00ded246",
+    "version": "4068971ad4629878",
     "count": 68,
     "entries": [
       {
-        "id": "cherryin",
-        "name": "CherryIN"
+        "id": "xuelang",
+        "name": "雪浪工匠"
       },
       {
         "id": "silicon",
@@ -1307,7 +1308,8 @@
         "manual",
         "ai_assisted",
         "protocol",
-        "unknown"
+        "unknown",
+        "org"
       ]
     },
     "knowledge": {

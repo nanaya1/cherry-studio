@@ -179,7 +179,11 @@ export function closeMacComputerUsePermissionGuide(paths: RunPaths): boolean {
   const agents = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
     .split('\n')
     .map((line) =>
-      line.trim().match(/^(\d+) (.*Cherry Computer Use\.app\/Contents\/MacOS\/.*) __computer-use-sdk-agent .+ (\d+)$/)
+      line
+        .trim()
+        .match(
+          /^(\d+) (.*(?:MEA Cowork|Cherry) Computer Use\.app\/Contents\/MacOS\/.*) __computer-use-sdk-agent .+ (\d+)$/
+        )
     )
     .filter((match): match is RegExpMatchArray =>
       Boolean(match && isDescendant(Number(match[3]), record.electronPid, 'macos'))
@@ -197,7 +201,7 @@ export function closeMacComputerUsePermissionGuide(paths: RunPaths): boolean {
       for window in windows {
         var title: CFTypeRef?
         AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
-        guard title as? String == "Cherry Computer Use" else { continue }
+        guard let appTitle = title as? String, ["MEA Cowork Computer Use", "Cherry Computer Use"].contains(appTitle) else { continue }
         var close: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &close) == .success,
               let close, CFGetTypeID(close) == AXUIElementGetTypeID() else { continue }

@@ -1,10 +1,10 @@
 ---
-name: cherry-computer
+name: meacowork-computer
 description: 'Drive native apps via Computer Use: open, inspect, type, click, screenshot. Needs OS permissions; respect user stop.'
 version: 1.0.1
 ---
 
-# Cherry Computer
+# MEA Cowork Computer
 
 Use the live Automation REPL (`automation_repl` in chat, `automation` server's `js`
 in Agent sessions; runtime names may differ). Code Mode is not required. The REPL

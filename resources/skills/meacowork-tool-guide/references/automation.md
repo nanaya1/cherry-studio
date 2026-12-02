@@ -4,8 +4,8 @@ Use the live Automation REPL: `automation_repl` / `automation_repl_reset` in ord
 chat, or the `automation` server's `js` / `reset` tools in Agent sessions. Runtime
 prefixes may differ. Code Mode is not required. Only enabled surfaces are usable.
 
-- Browser tasks: load `cherry-browser`, then bind `var tab = await browser.getTab()`.
-- Desktop tasks: load `cherry-computer`, then bind a known app with
+- Browser tasks: load `meacowork-browser`, then bind `var tab = await browser.getTab()`.
+- Desktop tasks: load `meacowork-computer`, then bind a known app with
   `var app = await computer.getApp('Calculator')`.
 
 The first binding emits API documentation and initial state. Read them before the

@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as z from 'zod'
 
@@ -9,6 +9,7 @@ import { useProviderActions, useProviders } from '@renderer/hooks/useProvider'
 import { toast } from '@renderer/services/toast'
 import { ProviderTypeSchema } from '@renderer/types/provider'
 import { validateApiHost } from '@renderer/utils/api'
+import { isProviderVisibleInMea } from '@renderer/utils/providerSettings'
 import { ENDPOINT_TYPE, type EndpointType } from '@shared/data/types/model'
 
 import UrlSchemaInfoPopup from '../UrlSchemaInfoPopup'
@@ -49,7 +50,10 @@ export function useProviderDeepLinkImport(
 ) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { createProvider } = useProviders()
+  const { createProvider, providers } = useProviders()
+  const canImportProvider = useEffectEvent((id: string) =>
+    isProviderVisibleInMea(providers.find((provider) => provider.id === id) ?? { id })
+  )
   const { updateProviderById } = useProviderActions()
   const { trigger: addApiKeyTrigger } = useMutation('POST', '/providers/:providerId/api-keys', {
     refresh: ({ args }) => [
@@ -129,6 +133,12 @@ export function useProviderDeepLinkImport(
       if (!parsed.success) {
         toast.error(t('settings.models.provider_key_add_failed_by_invalid_data'))
         void navigate({ to: '/settings/provider' })
+        return
+      }
+
+      // MEA:hidden-cherryin-provider
+      if (!canImportProvider(parsed.data.id)) {
+        void navigate({ to: '/settings/provider', replace: true })
         return
       }
 

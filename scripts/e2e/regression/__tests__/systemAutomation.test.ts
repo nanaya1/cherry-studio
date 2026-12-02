@@ -443,7 +443,7 @@ it('dismisses the private permission guide only when its protocol owner belongs 
     if (file === 'ps' && args.includes('command=')) return `electron ${directory}`
     if (file === 'ps' && args.includes('-axo'))
       return [
-        '42003 /sdk/Cherry Computer Use.app/Contents/MacOS/CherryComputerUse __computer-use-sdk-agent /socket owned-session 42002',
+        '42003 /sdk/MEA Cowork Computer Use.app/Contents/MacOS/OpenComputerUse __computer-use-sdk-agent /socket owned-session 42002',
         '99003 /sdk/Cherry Computer Use.app/Contents/MacOS/CherryComputerUse __computer-use-sdk-agent /socket foreign-session 99002'
       ].join('\n')
     if (file === 'ps' && args.includes('ppid=')) return args.includes('42002') && ownedProtocolAlive ? '42001' : '0'

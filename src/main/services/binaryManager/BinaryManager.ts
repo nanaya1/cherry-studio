@@ -1081,13 +1081,13 @@ export class BinaryManager extends BaseService {
     if (pipIndexUrl) Object.assign(env, pipIndexEnv(pipIndexUrl))
 
     // Opt-in GitHub token: users who hit the 60 req/hr unauthenticated API
-    // limit (shared NATs, CI, Codespaces) can set CHERRY_GITHUB_TOKEN to
+    // limit (shared NATs, CI, Codespaces) can set MEA_COWORK_GITHUB_TOKEN to
     // raise it to 5000 req/hr. We deliberately do NOT pick up the ambient
     // GITHUB_TOKEN / GH_TOKEN to avoid forwarding the user's general shell
     // token into mise without consent.
-    const cherryGhToken = process.env['CHERRY_GITHUB_TOKEN']
-    if (cherryGhToken) {
-      env['GITHUB_TOKEN'] = cherryGhToken
+    const githubToken = process.env['MEA_COWORK_GITHUB_TOKEN'] || process.env['CHERRY_GITHUB_TOKEN']
+    if (githubToken) {
+      env['GITHUB_TOKEN'] = githubToken
     }
     if (installSettings.githubToken) env['GITHUB_TOKEN'] = installSettings.githubToken
 

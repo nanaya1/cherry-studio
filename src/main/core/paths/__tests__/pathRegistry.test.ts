@@ -59,7 +59,7 @@ describe('buildPathRegistry', () => {
   })
 
   it.each([
-    ['darwin', 'Cherry Computer Use.app'],
+    ['darwin', 'MEA Cowork Computer Use.app'],
     ['win32', 'open-computer-use.exe'],
     ['linux', 'open-computer-use']
   ])('reads the packaged %s Computer Use runtime from extraResources', (platform, name) => {
