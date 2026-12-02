@@ -111,7 +111,6 @@ export class TrayService extends BaseService implements Activatable {
   private updateContextMenu() {
     const preferenceService = application.get('PreferenceService')
     const quickAssistantEnabled = preferenceService.get('feature.quick_assistant.enabled')
-    const selectionAssistantEnabled = preferenceService.get('feature.selection.enabled')
 
     const template = [
       {
@@ -122,13 +121,7 @@ export class TrayService extends BaseService implements Activatable {
         label: t('tray.show_quick_assistant'),
         click: () => application.get('QuickAssistantService').showQuickAssistant()
       },
-      (isWin || isMac) && {
-        label: t('selection.name') + (selectionAssistantEnabled ? ' - On' : ' - Off'),
-        click: () => {
-          application.get('SelectionService').toggleEnabled()
-          this.updateContextMenu()
-        }
-      },
+      // MEA：划词助手入口已隐藏，托盘不再提供启用开关。
       ...this.computerUseMenu(),
       { type: 'separator' },
       {
@@ -212,11 +205,6 @@ export class TrayService extends BaseService implements Activatable {
     )
     this.registerDisposable(
       preferenceService.subscribeChange('feature.quick_assistant.enabled', () => {
-        if (this.isActivated) this.updateContextMenu()
-      })
-    )
-    this.registerDisposable(
-      preferenceService.subscribeChange('feature.selection.enabled', () => {
         if (this.isActivated) this.updateContextMenu()
       })
     )

@@ -4,7 +4,7 @@ import {
   AudioLines,
   Bell,
   Cloud,
-  Command,
+  Keyboard,
   Crop,
   Database,
   FileBox,
@@ -60,7 +60,9 @@ export interface SettingsMenuEntry {
 export const MEA_HIDDEN_SETTINGS_ROUTES: readonly string[] = [
   '/settings/mcp',
   '/settings/skills',
-  '/settings/scheduled-tasks'
+  '/settings/scheduled-tasks',
+  '/settings/selection-assistant',
+  '/settings/screenshot'
 ]
 export const BUILTIN_TOOLS_GROUP_KEY = 'settings.menuGroups.builtinTools'
 
@@ -198,7 +200,7 @@ export const settingsMenu: readonly SettingsMenuEntry[] = [
   {
     route: '/settings/shortcut',
     titleKey: 'settings.shortcuts.title',
-    icon: createElement(Command),
+    icon: createElement(Keyboard),
     groupKey: 'settings.menuGroups.automation'
   },
   {
