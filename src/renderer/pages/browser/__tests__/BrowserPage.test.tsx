@@ -100,13 +100,15 @@ describe('Browser tab restoration', () => {
     expect(setAttribute.mock.calls.filter(([name]) => name === 'src')).toEqual([])
   })
 
-  it.each(['/app/browser', '/app/browser?url=', '/app/browser?url=%20%20', '/app/browser?url=about%3Ablank'])(
-    'opens an empty browser page for %s',
-    async (href) => {
-      openBrowser(href)
-      expect(await screen.findByTestId('webview-browser-guest')).toHaveAttribute('src', 'about:blank')
-    }
-  )
+  it.each([
+    ['/app/browser', 'https://www.xuelangyun.com/'],
+    ['/app/browser?url=', 'https://www.xuelangyun.com/'],
+    ['/app/browser?url=%20%20', 'https://www.xuelangyun.com/'],
+    ['/app/browser?url=about%3Ablank', 'about:blank']
+  ])('opens the default start page for %s', async (href, expected) => {
+    openBrowser(href)
+    expect(await screen.findByTestId('webview-browser-guest')).toHaveAttribute('src', expected)
+  })
 
   it('restores committed navigation after unmount without reloading the guest during route synchronization', async () => {
     const first = 'https://example.com/start'
