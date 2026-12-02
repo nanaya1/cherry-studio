@@ -1,4 +1,4 @@
-import { BookOpen } from 'lucide-react'
+import { BookOpenText } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from '@cherrystudio/ui'
@@ -28,7 +28,7 @@ export function ViewApiSpecButton({ onClick }: { onClick: () => void }) {
 
   return (
     <Button size="sm" variant="ghost" onClick={onClick}>
-      <BookOpen className="size-4" />
+      <BookOpenText className="size-4" />
       {t('settings.remoteKnowledge.apiSpec.viewDocs')}
     </Button>
   )
