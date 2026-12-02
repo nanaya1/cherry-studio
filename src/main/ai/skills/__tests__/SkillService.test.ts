@@ -237,7 +237,7 @@ describe('SkillService', () => {
       return agentGlobalSkillService.insert({ name: folderName, folderName, source, contentHash, mirrorEnabled })
     }
 
-    it.each(skillExportPolicy.CHERRY_RUNTIME_ONLY_BUILTIN_SKILLS)(
+    it.each(skillExportPolicy.RUNTIME_ONLY_BUILTIN_SKILLS)(
       'keeps trusted %s internally and saves enabled without an external export',
       async (name) => {
         MockMainPreferenceServiceUtils.setPreferenceValue('agent.skills.external_export.enabled', true)
@@ -270,7 +270,7 @@ describe('SkillService', () => {
     it('removes legacy runtime-only exports idempotently while keeping internal mirrors', async () => {
       MockMainPreferenceServiceUtils.setPreferenceValue('agent.skills.external_export.enabled', true)
       await fs.promises.mkdir(external, { recursive: true })
-      for (const name of skillExportPolicy.CHERRY_RUNTIME_ONLY_BUILTIN_SKILLS) {
+      for (const name of skillExportPolicy.RUNTIME_ONLY_BUILTIN_SKILLS) {
         await seedExportSkill(name)
         await service.linkMirror(name)
         await fs.promises.symlink(path.join(mirror, name), path.join(external, name), isWin ? 'junction' : 'dir')
@@ -292,7 +292,7 @@ describe('SkillService', () => {
         }
         expect((await fs.promises.lstat(path.join(external, 'skill-one'))).isSymbolicLink()).toBe(true)
         await expect(fs.promises.lstat(path.join(external, 'skill-two'))).rejects.toMatchObject({ code: 'ENOENT' })
-        for (const name of skillExportPolicy.CHERRY_RUNTIME_ONLY_BUILTIN_SKILLS) {
+        for (const name of skillExportPolicy.RUNTIME_ONLY_BUILTIN_SKILLS) {
           await expect(fs.promises.lstat(path.join(external, name))).rejects.toMatchObject({ code: 'ENOENT' })
           expect(await fs.promises.readFile(path.join(mirror, name, 'SKILL.md'), 'utf8')).toBe('# Trusted skill')
         }
@@ -2635,16 +2635,18 @@ describe('SkillService', () => {
         oldSource?: string
         createOldDir?: boolean
         createOldMirror?: boolean
+        folders?: readonly [string, string]
       } = {}
     ) {
       const sourceRoot = path.dirname(sourcePath)
       const storageRoot = path.dirname(destPath)
       const mirrorRoot = application.getPath('feature.agents.claude.skills')
-      const newSourcePath = path.join(sourceRoot, NEW_FOLDER)
-      const oldDir = path.join(storageRoot, OLD_FOLDER)
-      const newDir = path.join(storageRoot, NEW_FOLDER)
-      const oldMirror = path.join(mirrorRoot, OLD_FOLDER)
-      const newMirror = path.join(mirrorRoot, NEW_FOLDER)
+      const [oldFolder, newFolder] = options.folders ?? [OLD_FOLDER, NEW_FOLDER]
+      const newSourcePath = path.join(sourceRoot, newFolder)
+      const oldDir = path.join(storageRoot, oldFolder)
+      const newDir = path.join(storageRoot, newFolder)
+      const oldMirror = path.join(mirrorRoot, oldFolder)
+      const newMirror = path.join(mirrorRoot, newFolder)
 
       await fs.promises.mkdir(newSourcePath, { recursive: true })
       await fs.promises.writeFile(path.join(newSourcePath, 'SKILL.md'), '# New Builtin')
@@ -2660,14 +2662,18 @@ describe('SkillService', () => {
       return { newSourcePath, oldDir, newDir, oldMirror, newMirror }
     }
 
-    it('migrates a renamed builtin folder in place, keeping its id, global gate, per-agent preference and mirror', async () => {
+    it.each(['browser', 'computer'])('preserves the renamed %s skill ID, preferences and mirror', async (skill) => {
+      const oldFolder = `cherry-${skill}`
+      const newFolder = `meacowork-${skill}`
       const skillService = new SkillService()
-      const { newSourcePath, oldDir, newDir, oldMirror, newMirror } = await seedRenameScenario()
+      const { newSourcePath, oldDir, newDir, oldMirror, newMirror } = await seedRenameScenario({
+        folders: [oldFolder, newFolder]
+      })
       await seedAgent()
       await dbh.db.insert(agentGlobalSkillTable).values({
         id: SKILL_ID_BUILTIN,
         name: 'Old Builtin',
-        folderName: OLD_FOLDER,
+        folderName: oldFolder,
         source: 'builtin',
         contentHash: 'old-hash',
         isEnabled: false
@@ -2678,13 +2684,13 @@ describe('SkillService', () => {
         isEnabled: true
       })
 
-      await skillService.syncBuiltinSkill(NEW_FOLDER, newSourcePath, APP_VERSION)
+      await skillService.syncBuiltinSkill(newFolder, newSourcePath, APP_VERSION)
 
       const rows = await dbh.db.select().from(agentGlobalSkillTable)
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({
         id: SKILL_ID_BUILTIN,
-        folderName: NEW_FOLDER,
+        folderName: newFolder,
         source: 'builtin',
         isEnabled: false
       })

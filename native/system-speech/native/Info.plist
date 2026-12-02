@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Cherry Studio uses speech recognition to transcribe your voice on this device.</string>
+    <string>MEA Cowork transcribes voice recordings on this device.</string>
 </dict>
 </plist>

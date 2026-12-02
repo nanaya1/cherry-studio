@@ -133,7 +133,9 @@ export function buildPathRegistry() {
     get 'feature.computer_use.runtime'() {
       const name =
         process.platform === 'darwin'
-          ? 'Cherry Computer Use.app'
+          ? app.isPackaged
+            ? 'MEA Cowork Computer Use.app'
+            : 'Cherry Computer Use.app'
           : process.platform === 'win32'
             ? 'open-computer-use.exe'
             : 'open-computer-use'

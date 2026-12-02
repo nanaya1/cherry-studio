@@ -43,16 +43,17 @@ describe('generateProductManifest', () => {
     expect(manifest.commands).toEqual(JSON.parse(JSON.stringify(COMMAND_DEFINITIONS)))
   })
 
-  it('includes the shipped provider registry without a maintained category map', () => {
+  it('includes the shipped providers available in MEA Cowork', () => {
     const manifest = generateProductManifest()
     const registry = JSON.parse(
       fs.readFileSync(path.resolve(__dirname, '../../../packages/provider-registry/data/providers.json'), 'utf-8')
     ) as { version: string; providers: Array<{ id: string; name: string }> }
 
+    const entries = registry.providers.filter(({ id }) => id !== 'cherryin').map(({ id, name }) => ({ id, name }))
     expect(manifest.providers).toEqual({
       version: registry.version,
-      count: registry.providers.length,
-      entries: registry.providers.map(({ id, name }) => ({ id, name }))
+      count: entries.length,
+      entries
     })
   })
 

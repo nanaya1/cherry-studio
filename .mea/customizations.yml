@@ -157,6 +157,72 @@ customizations:
       - src/main/services/__tests__/OpenClawService.test.ts
       - src/main/features/apiGateway/routes/__tests__/routes.integration.test.ts
 
+  - id: branded-native-helpers-and-settings
+    title: MEA Cowork 原生组件与设置文案
+    owner: main
+    behavior: 正式版的 macOS 电脑操作组件从固定 fork 提交构建，使用 MEA Cowork 名称并保留 Bundle ID。语音授权、搜索测试、API 网关和设置帮助采用 MEA Cowork 品牌。保留旧 GitHub Token 配置兼容并从助理产品清单隐藏 CherryIN。
+    touchpoints:
+      - scripts/packaging/after-pack.js
+      - scripts/packaging/build-mac-computer-use.js
+      - scripts/e2e/regression/systemAutomation.ts
+      - src/main/core/paths/pathRegistry.ts
+      - native/system-speech/native/Info.plist
+      - scripts/generate-cherry-assistant-knowledge/generators/manifest.ts
+      - resources/builtin-agents/cherry-assistant/product-manifest.json
+      - src/main/services/binaryManager/BinaryManager.ts
+      - src/main/i18n/locales/de-de.json
+      - src/renderer/i18n/locales
+      - src/renderer/pages/settings/SelectionAssistantSettings/components/SelectionActionSearchModal.tsx
+    tests:
+      - scripts/__tests__/computer-use-runtime-packaging.test.ts
+      - src/main/core/paths/__tests__/pathRegistry.test.ts
+      - scripts/generate-cherry-assistant-knowledge/__tests__/manifest.test.ts
+      - src/main/services/binaryManager/__tests__/BinaryManager.test.ts
+      - src/renderer/pages/settings/SelectionAssistantSettings/components/__tests__/SelectionActionSearchModal.test.tsx
+
+  - id: support-and-api-docs-branding
+    title: 产品反馈与 API 网关文档使用 MEA Cowork 品牌
+    owner: main
+    behavior: 产品反馈 Agent 的构建模板和打包配置统一使用 MEA Cowork 品牌，API 网关英文说明将专有接口归属为 MEA Cowork。
+    touchpoints:
+      - resources/builtin-agents/cherry-support/agent-template.json
+      - resources/builtin-agents/cherry-support/agent.json
+      - src/main/i18n/locales/en-us.json
+    tests:
+      - scripts/generate-cherry-assistant-knowledge/__tests__/guide.test.ts
+
+  - id: builtin-automation-skill-branding
+    title: MEA Cowork 内置 Skill 品牌
+    owner: main
+    behavior: 内置桌面和浏览器操作使用 MEA Cowork 技能名。升级时保留旧技能的 ID 和启用设置，旧名仍受原有工具权限和导出限制约束。
+    touchpoints:
+      - resources/skills/meacowork-browser
+      - resources/skills/meacowork-computer
+      - resources/skills/meacowork-tool-guide
+      - resources/skills/find-skills/SKILL.md
+      - resources/skills/skill-creator/SKILL.md
+      - src/main/ai/skills/SkillService.ts
+      - src/main/ai/skills/automationSkills.ts
+      - src/main/ai/skills/skillExportPolicy.ts
+      - src/main/ai/tools/automationRepl.ts
+      - src/main/services/automation/AutomationReplService.ts
+    tests:
+      - src/main/ai/skills/__tests__/SkillService.test.ts
+      - src/main/ai/skills/__tests__/automationSkills.test.ts
+      - src/main/ai/skills/__tests__/skillExportPolicy.test.ts
+      - src/main/ai/runtime/aiSdk/params/__tests__/buildAgentParams.test.ts
+
+  - id: skill-marketplace-branding
+    title: MEA Cowork 内置技能市场命名
+    owner: main
+    behavior: 内置助理的技能市场使用 meacowork-skill-marketplace 作为技能名，标题显示 MEA Cowork Skill Marketplace。
+    touchpoints:
+      - resources/builtin-agents/cherry-assistant/.claude/skills/meacowork-skill-marketplace/SKILL.md
+      - resources/builtin-agents/cherry-assistant/agent.json
+      - resources/builtin-agents/cherry-assistant/agent-template.json
+    tests:
+      - scripts/generate-cherry-assistant-knowledge/__tests__/guide.test.ts
+
   - id: enterprise-login
     title: 企业 OAuth 登录生命周期与等待恢复
     owner: main
@@ -285,6 +351,20 @@ customizations:
       - src/renderer/pages/settings/settingsSearch/aggregate.ts
     tests:
       - src/renderer/pages/settings/settingsSearch/__tests__/settingsSearchIndex.test.ts
+
+  - id: hidden-cherryin-provider
+    title: 隐藏 CherryIN 提供方入口
+    owner: renderer
+    behavior: 设置列表和详情沿用 MEA 提供方可见性规则，配置导入链接也拒绝隐藏的官方提供方及其预设实例。
+    markers:
+      - MEA:hidden-cherryin-provider
+    touchpoints:
+      - src/renderer/utils/providerSettings.ts
+      - src/renderer/pages/settings/ProviderSettings/ProviderSettingsPage.tsx
+      - src/renderer/pages/settings/ProviderSettings/hooks/useProviderDeepLinkImport.ts
+    tests:
+      - src/renderer/pages/settings/ProviderSettings/__tests__/ProviderSettingsPage.test.tsx
+      - src/renderer/pages/settings/ProviderSettings/hooks/__tests__/useProviderDeepLinkImport.test.tsx
 
   - id: new-task-composer-layout
     title: Preserve MEA new-task composer controls

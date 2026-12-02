@@ -189,6 +189,21 @@ describe('ProviderSettingsPage', () => {
     })
   })
 
+  it('falls back to a visible provider when a direct link targets CherryIN', async () => {
+    searchMock = { id: 'cherryin' }
+    useProvidersMock.mockReturnValue({
+      providers: [{ id: 'cherryin', name: 'CherryIN', presetProviderId: 'cherryin', isEnabled: true }, ...providers],
+      hasLoaded: true,
+      isLoading: false
+    })
+
+    render(<ProviderSettingsPage />)
+
+    expect(await screen.findByText('provider-setting-openai')).toBeInTheDocument()
+    expect(screen.queryByText('provider-setting-cherryin')).not.toBeInTheDocument()
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/settings/provider', search: {}, replace: true })
+  })
+
   it('holds a first-visit deep link until providers load instead of consuming it blind', () => {
     searchMock = { id: 'anthropic' }
     useProvidersMock.mockReturnValue({

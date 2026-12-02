@@ -2536,7 +2536,7 @@ describe('BinaryManager', () => {
         ['latest', 'latest']
       ])('rejects bundled marker %s with unproven exact target %s', async (version, targetVersion) => {
         const service = bundledService(version)
-        const error = `Cannot satisfy uv@${targetVersion}: source=bundled; bundled version=${version || 'unknown (version marker missing or empty)'}. The requested version could not be verified as an exact semantic-version match. Omit the version target (requestedVersion in cli_install) to use the bundled copy, or update/reinstall Cherry Studio; bundled tools cannot be updated independently.`
+        const error = `Cannot satisfy uv@${targetVersion}: source=bundled; bundled version=${version || 'unknown (version marker missing or empty)'}. The requested version could not be verified as an exact semantic-version match. Omit the version target (requestedVersion in cli_install) to use the bundled copy, or update/reinstall MEA Cowork; bundled tools cannot be updated independently.`
 
         await expect(service.installByName({ name: 'uv', targetVersion })).rejects.toThrow(error)
         await expect(service.installByName({ name: 'uv', targetVersion })).rejects.toThrow(error)
@@ -2586,7 +2586,7 @@ describe('BinaryManager', () => {
         vi.mocked(findCommandInShellEnv).mockResolvedValue('/usr/local/bin/fd')
         mockExecFileAsync.mockResolvedValue({ stdout: '{}', stderr: '' })
         const error =
-          'Cannot satisfy fd@11.0.0: source=system; installed version cannot be verified. Cherry Studio cannot update or replace this system installation. Manage it outside Cherry Studio, or omit the version target (requestedVersion in cli_install) to use the available executable.'
+          'Cannot satisfy fd@11.0.0: source=system; installed version cannot be verified. MEA Cowork cannot update or replace this system installation. Manage it outside MEA Cowork, or omit the version target (requestedVersion in cli_install) to use the available executable.'
 
         await expect(service.installByName({ name: 'fd', targetVersion: '11.0.0' })).rejects.toThrow(error)
         expect((await service.getToolSnapshots(['fd'])).fd).toMatchObject({
@@ -3086,6 +3086,7 @@ describe('BinaryManager', () => {
         process.env['GITHUB_TOKEN'] = 'ghp_test'
         process.env['HTTPS_PROXY'] = 'http://proxy:8080'
         delete process.env['CHERRY_GITHUB_TOKEN']
+        delete process.env['MEA_COWORK_GITHUB_TOKEN']
 
         const service = new BinaryManager()
         ;(service as any).miseBin = '/mock/mise'
@@ -3099,21 +3100,26 @@ describe('BinaryManager', () => {
       }
     })
 
-    it('forwards CHERRY_GITHUB_TOKEN as GITHUB_TOKEN to raise the GitHub API rate limit', async () => {
-      const original = { ...process.env }
-      try {
-        process.env['CHERRY_GITHUB_TOKEN'] = 'ghp_opt_in'
-        process.env['GITHUB_TOKEN'] = 'ghp_ambient_should_be_ignored'
+    it.each([false, true])(
+      'forwards an explicit GitHub token (branded variable present: %s)',
+      async (hasBrandedToken) => {
+        const original = { ...process.env }
+        try {
+          process.env['CHERRY_GITHUB_TOKEN'] = 'ghp_opt_in'
+          delete process.env['MEA_COWORK_GITHUB_TOKEN']
+          if (hasBrandedToken) process.env['MEA_COWORK_GITHUB_TOKEN'] = 'ghp_mea_opt_in'
+          process.env['GITHUB_TOKEN'] = 'ghp_ambient_should_be_ignored'
 
-        const service = new BinaryManager()
-        ;(service as any).miseBin = '/mock/mise'
-        const { env } = await (service as any).buildIsolatedEnv()
+          const service = new BinaryManager()
+          ;(service as any).miseBin = '/mock/mise'
+          const { env } = await (service as any).buildIsolatedEnv()
 
-        expect(env['GITHUB_TOKEN']).toBe('ghp_opt_in')
-      } finally {
-        process.env = original
+          expect(env['GITHUB_TOKEN']).toBe(hasBrandedToken ? 'ghp_mea_opt_in' : 'ghp_opt_in')
+        } finally {
+          process.env = original
+        }
       }
-    })
+    )
 
     it('composes PATH as mise shims → mise dir → inherited PATH, in that order', async () => {
       // Pins the extraPathPrefixes contract: buildIsolatedEnv folds its

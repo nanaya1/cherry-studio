@@ -9,13 +9,14 @@ const TEMPLATE_PATH = path.join(
   'resources/builtin-agents/cherry-assistant/.claude/skills/meacowork-assistant-guide/skill-zh-cn-template.md'
 )
 const AGENT_TEMPLATE_PATH = path.join(ROOT_DIR, 'resources/builtin-agents/cherry-assistant/agent-template.json')
+const AGENT_PATH = path.join(ROOT_DIR, 'resources/builtin-agents/cherry-assistant/agent.json')
 const SUPPORT_AGENT_TEMPLATE_PATH = path.join(ROOT_DIR, 'resources/builtin-agents/cherry-support/agent-template.json')
 const SUPPORT_AGENT_PATH = path.join(ROOT_DIR, 'resources/builtin-agents/cherry-support/agent.json')
 const SOUL_PATH = path.join(ROOT_DIR, 'resources/builtin-agents/cherry-assistant/SOUL.md')
 const USER_PATH = path.join(ROOT_DIR, 'resources/builtin-agents/cherry-assistant/USER.md')
 const MARKETPLACE_PATH = path.join(
   ROOT_DIR,
-  'resources/builtin-agents/cherry-assistant/.claude/skills/cherry-skill-marketplace/SKILL.md'
+  'resources/builtin-agents/cherry-assistant/.claude/skills/meacowork-skill-marketplace/SKILL.md'
 )
 const FEEDBACK_PATH = path.join(
   ROOT_DIR,
@@ -135,6 +136,16 @@ describe('Cherry Assistant guide', () => {
     expect(prompt).not.toContain('mcp__assistant-files__move_to_trash')
   })
 
+  it('registers the MEA Cowork marketplace skill in both agent definitions', () => {
+    const marketplace = fs.readFileSync(MARKETPLACE_PATH, 'utf-8')
+    expect(marketplace).toMatch(/^name: meacowork-skill-marketplace$/m)
+    expect(marketplace).toContain('# MEA Cowork Skill Marketplace')
+    for (const definition of [AGENT_TEMPLATE_PATH, AGENT_PATH]) {
+      const agent = JSON.parse(fs.readFileSync(definition, 'utf-8')) as { skills: string[] }
+      expect(agent.skills).toContain('meacowork-skill-marketplace')
+    }
+  })
+
   it('searches skills before declaring a capability unsupported and delegates creation to skill-creator', () => {
     const agent = JSON.parse(fs.readFileSync(AGENT_TEMPLATE_PATH, 'utf-8')) as {
       instructions: Record<'en-US' | 'zh-CN', string>
@@ -218,13 +229,13 @@ describe('Cherry Assistant guide', () => {
     expect(supportingPrompts).not.toContain('q={query}')
   })
 
-  it('generates a dedicated Cherry Support identity with only the four support skills', () => {
+  it('generates a dedicated MEA Cowork feedback Agent with only the four support skills', () => {
     const template = JSON.parse(fs.readFileSync(SUPPORT_AGENT_TEMPLATE_PATH, 'utf-8'))
     const generated = JSON.parse(fs.readFileSync(SUPPORT_AGENT_PATH, 'utf-8'))
 
     expect(generated).toEqual(
       expect.objectContaining({
-        name: { 'en-US': 'Cherry Support', 'zh-CN': '产品反馈' },
+        name: { 'en-US': 'MEA Cowork', 'zh-CN': '产品反馈' },
         configuration: expect.objectContaining({
           avatar: '🧰',
           permission_mode: 'acceptEdits',
@@ -236,7 +247,7 @@ describe('Cherry Assistant guide', () => {
     )
     expect(generated.instructions['en-US']).toContain('Your scope has four parts')
     expect(generated.instructions['en-US']).toContain('Never introduce yourself as a general-purpose AI')
-    expect(generated.instructions['en-US']).toContain('direct the user to Cherry Assistant')
+    expect(generated.instructions['en-US']).toContain('direct the user to MEA Cowork Assistant')
     expect(generated.instructions['zh-CN']).toContain('答疑解惑')
     expect(generated.instructions['zh-CN']).toContain('使用帮助')
     expect(generated.instructions['zh-CN']).toContain('问题排查')

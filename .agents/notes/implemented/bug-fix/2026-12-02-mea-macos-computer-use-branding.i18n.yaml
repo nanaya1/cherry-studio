@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record (docs/dev/i18n/README.md).
+# After editing either side, update its counterpart and re-record with:
+#   pnpm docs:check-pairing --write .agents/notes/implemented/bug-fix/2026-12-02-mea-macos-computer-use-branding.md
+2026-12-02-mea-macos-computer-use-branding.md: e24ebe38744ad82b644b12962522f50bd0713c85
+2026-12-02-mea-macos-computer-use-branding.zh.md: c9ee96ec71119c5d9752afbaba8d3ce016efb119

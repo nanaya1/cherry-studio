@@ -67,6 +67,7 @@ const BUILTIN_VERSION_FILE = '.version'
 // new folder in place so the catalog id and its enablement rows survive.
 const BUILTIN_FOLDER_RENAMES: Readonly<Record<string, string>> = {
   'meacowork-browser': 'cherry-browser',
+  'meacowork-computer': 'cherry-computer',
   'meacowork-tool-guide': 'cherry-tool-guide'
 }
 
