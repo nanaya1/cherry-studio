@@ -44,8 +44,8 @@ describe('ResourceCenterPage', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Agents' }))
     expect(screen.getByText('agent catalog')).toBeVisible()
-    expect(resourceCatalogViewMock).toHaveBeenCalledWith(
-      expect.objectContaining({ resourceType: 'agent', showManagementActions: false })
-    )
+    const agentProps = resourceCatalogViewMock.mock.calls.at(-1)?.[0] as { showManagementActions?: boolean }
+    // Agent tab omits the flag so the component default (true) keeps management actions visible.
+    expect(agentProps.showManagementActions ?? true).toBe(true)
   })
 })

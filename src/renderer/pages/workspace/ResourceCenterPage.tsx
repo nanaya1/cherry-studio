@@ -20,7 +20,7 @@ export default function ResourceCenterPage() {
         <ResourceCatalogView resourceType="assistant" showManagementActions={false} />
       </TabsContent>
       <TabsContent value="agent" className="min-h-0 flex-1">
-        <ResourceCatalogView resourceType="agent" showManagementActions={false} />
+        <ResourceCatalogView resourceType="agent" />
       </TabsContent>
     </Tabs>
   )
