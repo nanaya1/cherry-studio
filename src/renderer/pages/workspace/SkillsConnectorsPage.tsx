@@ -1,4 +1,4 @@
-import { ArrowLeft, Blocks, Download, Plug } from 'lucide-react'
+import { ArrowLeft, Download, Hammer, Link } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +32,11 @@ type OrgSubTab = 'recommended' | 'org' | 'skillhub'
 // [enterprise] 与连接器目录二级 tab 保持一致
 const secondaryTabClassName =
   'h-10 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent bg-transparent px-1.5 font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:border-foreground dark:data-[state=active]:bg-transparent'
+
+// 一级切换 tab：选中态反色（bg-foreground + text-background）。全局 .lucide 规则会把
+// --muted-foreground 直接钉在 SVG 上，[&_.lucide]:text-inherit 让 icon 恢复继承 trigger 的当前色。
+const primaryTabClassName =
+  'h-8 flex-none gap-2 border-0 px-2.5 py-1.5 text-muted-foreground shadow-none hover:bg-muted/60 hover:text-foreground [&_.lucide]:text-inherit data-[state=active]:bg-foreground data-[state=active]:text-background data-[state=active]:shadow-none dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background'
 
 export default function SkillsConnectorsPage({ connectorView, initialTab }: SkillsConnectorsPageProps) {
   const { t } = useTranslation()
@@ -69,16 +74,12 @@ export default function SkillsConnectorsPage({ connectorView, initialTab }: Skil
           </div>
         ) : (
           <TabsList className="h-9 shrink-0 gap-1 bg-transparent p-0">
-            <TabsTrigger
-              value="skill"
-              className="h-8 flex-none gap-2 border-0 px-2.5 py-1.5 text-muted-foreground shadow-none hover:bg-muted/60 hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background data-[state=active]:shadow-none dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background">
-              <Blocks className="size-3.5" />
+            <TabsTrigger value="skill" className={primaryTabClassName}>
+              <Hammer className="size-3.5" />
               {t('settings.skills.title')}
             </TabsTrigger>
-            <TabsTrigger
-              value="connector"
-              className="h-8 flex-none gap-2 border-0 px-2.5 py-1.5 text-muted-foreground shadow-none hover:bg-muted/60 hover:text-foreground data-[state=active]:bg-foreground data-[state=active]:text-background data-[state=active]:shadow-none dark:data-[state=active]:border-transparent dark:data-[state=active]:bg-foreground dark:data-[state=active]:text-background">
-              <Plug className="size-3.5" />
+            <TabsTrigger value="connector" className={primaryTabClassName}>
+              <Link className="size-3.5" />
               {t('workspace.resources.connectors')}
             </TabsTrigger>
           </TabsList>
