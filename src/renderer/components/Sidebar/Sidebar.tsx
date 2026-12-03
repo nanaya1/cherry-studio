@@ -98,7 +98,7 @@ export function Sidebar({
     <div
       className={cn(
         'flex shrink-0 items-center justify-center overflow-hidden *:h-full *:w-full',
-        size === 'sm' ? 'size-7.5 rounded-lg' : 'mr-2 size-6 rounded-lg'
+        size === 'sm' ? 'size-7.5' : 'mr-2 size-6'
       )}>
       {logoNode}
     </div>
@@ -398,7 +398,7 @@ export function Sidebar({
       {showHeader && (
         <div
           className={cn(
-            'flex shrink-0',
+            'flex shrink-0 items-center!',
             isMac && !isFullscreen ? 'h-10 items-start' : 'h-12 items-center',
             windowDragClassName,
             layout === 'full' ? 'px-2' : 'justify-center'
