@@ -2,9 +2,12 @@ import { type BrowserWindow, nativeImage, type WebContents, WebContentsView, typ
 
 import brandLogoPath from '../../../../build/logo.png?asset'
 
-function createTransitionPage(): string {
+let transitionPage: string | undefined
+
+function getTransitionPage(): string {
+  if (transitionPage) return transitionPage
   const logo = nativeImage.createFromPath(brandLogoPath).resize({ width: 144 }).toDataURL()
-  return `data:text/html,${encodeURIComponent(`<!doctype html><meta charset="utf-8">
+  transitionPage = `data:text/html,${encodeURIComponent(`<!doctype html><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
@@ -16,10 +19,28 @@ border-radius:50%;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.loading::after{animation:none}}
 </style><div class="loading" role="status" aria-label="MEA Cowork loading"><img src="${logo}" alt=""></div>`)}`
+  return transitionPage
 }
 
 const reusedMainWindows = new WeakSet<BrowserWindow>()
 let retainedWindow: BrowserWindow | undefined
+const transitionLoads = new WeakMap<BrowserWindow, Promise<boolean>>()
+
+export function prepareMainWindowTransition(window: BrowserWindow): Promise<boolean> {
+  const existing = transitionLoads.get(window)
+  if (existing) return existing
+
+  // Load behind the active view so detaching it never exposes a fresh blank document.
+  const load = window.webContents.loadURL(getTransitionPage()).then(
+    () => true,
+    () => {
+      transitionLoads.delete(window)
+      return false
+    }
+  )
+  transitionLoads.set(window, load)
+  return load
+}
 
 export function takeRetainedMainWindow(): BrowserWindow | undefined {
   const window = retainedWindow
@@ -39,7 +60,7 @@ export function retainMainWindow(window: BrowserWindow): void {
 
   window.removeAllListeners()
   mainContents.get(window)?.close()
-  void window.webContents.loadURL(createTransitionPage()).catch(() => undefined)
+  void prepareMainWindowTransition(window)
   retainedWindow = window
 }
 

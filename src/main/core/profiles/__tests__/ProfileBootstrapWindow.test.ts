@@ -52,8 +52,11 @@ vi.mock('electron', () => ({
     setVisible = vi.fn()
     setBounds = vi.fn()
   },
+  nativeImage: {
+    createFromPath: () => ({ resize: () => ({ toDataURL: () => 'data:image/png;base64,AA==' }) })
+  },
   BrowserWindow: class {
-    webContents: object = { mainFrame: {}, once: vi.fn(), on: vi.fn() }
+    webContents: object = { mainFrame: {}, once: vi.fn(), on: vi.fn(), loadURL: vi.fn(() => Promise.resolve()) }
     contentView = {
       addChildView: (view: { options: unknown; webContents: object }) => {
         this.webContents = view.webContents

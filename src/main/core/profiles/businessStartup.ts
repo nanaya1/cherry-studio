@@ -103,6 +103,7 @@ export async function startBusinessRuntime(
   context: ProfileLaunchContext | undefined,
   options: StartBusinessRuntimeOptions = {}
 ): Promise<void> {
+  const startedAt = performance.now()
   if (options.rebuildRuntime) {
     // Rebuilds the runtime in place (no separate init) via prepareProfileRuntime.
     const runtime = electronPrebootApi()
@@ -189,12 +190,23 @@ export async function startBusinessRuntime(
       return
     }
     profileBusinessAccessGate.recordVerificationSuccess()
+    if (options.rebuildRuntime) {
+      logger.info('Enterprise profile startup verification completed', {
+        elapsedMs: Math.round(performance.now() - startedAt)
+      })
+    }
     if (options.rebuildRuntime && profileSwitchFence.state.kind !== 'open') {
       profileSwitchFence.reopenAfterTeardown()
     }
   }
 
+  const verifiedAt = performance.now()
   await completeBusinessStartup(context, options)
+  if (options.rebuildRuntime) {
+    logger.info('Enterprise business services and renderer ready', {
+      elapsedMs: Math.round(performance.now() - verifiedAt)
+    })
+  }
 }
 
 async function selectSignedOutForStartup(context: ProfileLaunchContext, isCurrent: () => boolean): Promise<void> {

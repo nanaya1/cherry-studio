@@ -12,6 +12,7 @@ import { deferWindowReveal } from '@main/core/preboot/singleInstance'
 import {
   getWindowRenderer,
   MainWindowContent,
+  prepareMainWindowTransition,
   retainMainWindow,
   takeRetainedMainWindow
 } from '@main/core/window/MainWindowContent'
@@ -272,6 +273,7 @@ export function createProfileBootstrapWindow(
       webPreferences: isLogin ? { sandbox: true, partition: 'profile-window-shell' } : loginPreferences
     })
   if (retained) window.setMinimumSize(480, 640)
+  if (isLogin) void prepareMainWindowTransition(window)
   const loginContent = isLogin ? new MainWindowContent(window) : undefined
   const contents = loginContent?.create(loginPreferences) ?? window.webContents
   const state = { window, contents, contextKey, ready: false, superseded: false, onReady: new Set<() => void>() }
@@ -523,6 +525,9 @@ function registerSignedOutHandlers(context: ProfileLaunchContext, window: Browse
       activateAuthenticated: async (record) => {
         const current = activeBootstrap
         if (!current || current.window !== window || window.isDestroyed()) return false
+        const transitionStartedAt = performance.now()
+        await prepareMainWindowTransition(window)
+        if (activeBootstrap !== current || window.isDestroyed()) return false
         current.superseded = true
         activeBootstrap = undefined
         profileBootstrapWindows.delete(window)
@@ -532,6 +537,10 @@ function registerSignedOutHandlers(context: ProfileLaunchContext, window: Browse
         const { buildBusinessLaunchContext, startBusinessRuntime } = await import('./businessStartup')
         const businessContext = buildBusinessLaunchContext(context.dataRoot, record)
         await startBusinessRuntime(businessContext, { rebuildRuntime: true, onVerifyFailure: 'throw' })
+        logger.info('Enterprise login handoff completed', {
+          windowId: window.id,
+          elapsedMs: Math.round(performance.now() - transitionStartedAt)
+        })
         return true
       }
     }),
