@@ -7,6 +7,8 @@ import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { application } from '@application'
 import { isOutsidePath } from '@main/utils/file'
 
+import { isDataSpaceSender } from './dataSpaceSenders'
+
 let cachedAppRoot: { input: string; realPath: string } | undefined
 
 function resolveAppRoot(appRootDir: string): string {
@@ -129,6 +131,8 @@ export function validateSender(
   event: IpcMainInvokeEvent | IpcMainEvent,
   appRootDir: string = application.getPath('app.root')
 ): boolean {
+  if (!isDataSpaceSender(event.sender)) return false
+
   // Embedded <webview> guests arrive as their own WebContents — never let them reach IpcApi.
   if (event.sender.getType() === 'webview') return false
 

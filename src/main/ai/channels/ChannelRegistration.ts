@@ -1,9 +1,9 @@
-import { net } from 'electron'
 import { delay } from 'es-toolkit'
 import * as z from 'zod'
 
 import { application } from '@application'
 import { agentChannelService } from '@data/services/AgentChannelService'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import type { OutputFor } from '@shared/ipc/types'
 
 const text = z.string().min(1).max(4096)
@@ -220,7 +220,7 @@ export class ChannelRegistration {
 
   private async request(url: string, signal: AbortSignal, body?: Record<string, string>): Promise<unknown> {
     signal.throwIfAborted()
-    const response = await net.fetch(url, {
+    const response = await fetchFromDataSpace(url, {
       method: body ? 'POST' : 'GET',
       ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
       signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),

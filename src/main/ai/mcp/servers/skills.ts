@@ -1,9 +1,9 @@
 import { McpServer } from '@modelcontextprotocol/server'
-import { net } from 'electron'
 import * as z from 'zod'
 
 import { loggerService } from '@logger'
 import { skillService } from '@main/ai/skills/SkillService'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { buildGithubSkillResult, searchSkillMarketplaces } from '@shared/utils/skillMarketplace'
 
 const logger = loggerService.withContext('McpServer:Skills')
@@ -14,7 +14,7 @@ async function fetchMarketplaceJson(url: string): Promise<unknown> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
-    const response = await net.fetch(url, { method: 'GET', signal: controller.signal })
+    const response = await fetchFromDataSpace(url, { method: 'GET', signal: controller.signal })
     if (!response.ok) {
       throw new Error(`Marketplace API returned ${response.status}: ${response.statusText}`)
     }

@@ -59,13 +59,14 @@ interface MockBrowserWindow {
   center: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   getTitle: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   setTitleBarOverlay: ReturnType<typeof vi.fn<(...args: any[]) => any>>
-  loadURL: ReturnType<typeof vi.fn<(...args: any[]) => any>>
-  loadFile: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   once: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   on: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   emit: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   removeAllListeners: ReturnType<typeof vi.fn<(...args: any[]) => any>>
   webContents: {
+    isDestroyed: ReturnType<typeof vi.fn<() => boolean>>
+    loadFile: ReturnType<typeof vi.fn<(...args: any[]) => any>>
+    loadURL: ReturnType<typeof vi.fn<(...args: any[]) => any>>
     send: ReturnType<typeof vi.fn<(...args: any[]) => any>>
     isCrashed: ReturnType<typeof vi.fn<(...args: any[]) => any>>
     setWindowOpenHandler: ReturnType<typeof vi.fn<(...args: any[]) => any>>
@@ -104,8 +105,6 @@ function createMockBrowserWindow(): MockBrowserWindow {
     center: vi.fn(),
     getTitle: vi.fn(() => 'Test Window'),
     setTitleBarOverlay: vi.fn(),
-    loadURL: vi.fn(() => Promise.resolve()),
-    loadFile: vi.fn(() => Promise.resolve()),
     once: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
       if (!listeners.has(event)) listeners.set(event, [])
       const handler = (...args: unknown[]) => {
@@ -134,6 +133,9 @@ function createMockBrowserWindow(): MockBrowserWindow {
       listeners.clear()
     }),
     webContents: {
+      isDestroyed: vi.fn(() => false),
+      loadFile: vi.fn(() => Promise.resolve()),
+      loadURL: vi.fn(() => Promise.resolve()),
       send: vi.fn(),
       isCrashed: vi.fn(() => false),
       setWindowOpenHandler: vi.fn(),
@@ -419,11 +421,23 @@ describe('WindowManager', () => {
   // ─── Content loading (htmlPath contract) ───────────────
 
   describe('content loading (htmlPath)', () => {
+    it('returns only live window contents for renderer delivery', () => {
+      const id = wm.open('default' as never)
+      const win = wm.getWindow(id) as unknown as MockBrowserWindow
+
+      expect(wm.getWindowContents(id)).toBe(win.webContents)
+      win.webContents.isDestroyed.mockReturnValue(true)
+      expect(wm.getWindowContents(id)).toBeUndefined()
+      win.webContents.isDestroyed.mockReturnValue(false)
+      win.isDestroyed.mockReturnValue(true)
+      expect(wm.getWindowContents(id)).toBeUndefined()
+    })
+
     it('loads the registry htmlPath on create (production path → loadFile)', () => {
       const id = wm.open('default' as never)
       const win = wm.getWindow(id) as unknown as MockBrowserWindow
 
-      expect(win.loadFile).toHaveBeenCalledTimes(1)
+      expect(win.webContents.loadFile).toHaveBeenCalledTimes(1)
     })
 
     it('skips content loading when htmlPath is empty (consumer-loaded window)', () => {
@@ -432,8 +446,8 @@ describe('WindowManager', () => {
 
       // Empty htmlPath = domain service owns loading; WM must not loadFile/loadURL.
       expect(win).toBeDefined()
-      expect(win.loadFile).not.toHaveBeenCalled()
-      expect(win.loadURL).not.toHaveBeenCalled()
+      expect(win.webContents.loadFile).not.toHaveBeenCalled()
+      expect(win.webContents.loadURL).not.toHaveBeenCalled()
     })
   })
 

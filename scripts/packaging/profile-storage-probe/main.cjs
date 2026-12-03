@@ -21,17 +21,50 @@ protocol.registerSchemesAsPrivileged([
 app.on('window-all-closed', () => {})
 const origin = 'fixture://storage'
 const cookieUrl = 'https://fixture.invalid'
-async function check(s, label, seed) {
+
+async function loadWebview(host, guestSession) {
+  const contents = host.webContents
+  if (mode === 'verify') {
+    contents.on('will-attach-webview', (_, preferences) => {
+      preferences.session = guestSession
+    })
+  }
+  await host.loadURL('data:text/html,<body></body>')
+  const attached = new Promise((resolve, reject) => {
+    contents.once('did-attach-webview', (_, guest) => {
+      if (guest.session !== guestSession) {
+        reject(new Error(`WebView selected the wrong storage path: ${guest.session.storagePath}`))
+        return
+      }
+      guest.once('did-finish-load', () => resolve(guest))
+      guest.once('did-fail-load', (_, code, reason) => reject(new Error(`WebView load failed: ${code} ${reason}`)))
+    })
+  })
+  const insert = contents.executeJavaScript(`(() => {
+    const view = document.createElement('webview')
+    view.partition = 'persist:webview'
+    view.src = ${JSON.stringify(origin)}
+    document.body.append(view)
+  })()`)
+  const [guest] = await Promise.all([attached, insert])
+  return guest
+}
+
+async function check(s, label, seed, hostSession) {
   s.protocol.handle(
     'fixture',
     () => new Response('<title>fixture</title>', { headers: { 'content-type': 'text/html' } })
   )
-  const w = new BrowserWindow({ show: false, webPreferences: { session: s } })
+  const w = new BrowserWindow({
+    show: false,
+    webPreferences: { session: hostSession ?? s, webviewTag: Boolean(hostSession) }
+  })
   try {
-    await w.loadURL(origin)
+    const contents = hostSession ? await loadWebview(w, s) : w.webContents
+    if (!hostSession) await w.loadURL(origin)
     if (seed)
       await s.cookies.set({ url: cookieUrl, name: 'space', value: label, expirationDate: Date.now() / 1000 + 86400 })
-    const persisted = await w.webContents.executeJavaScript(`(async () => {
+    const persisted = await contents.executeJavaScript(`(async () => {
       const db = await new Promise((resolve,reject) => {
         const r = indexedDB.open('fixture',1)
         r.onupgradeneeded = () => r.result.createObjectStore('data')
@@ -62,6 +95,7 @@ async function check(s, label, seed) {
       JSON.stringify({
         mode,
         pid: process.pid,
+        type: contents.getType(),
         path: s.storagePath,
         expected: label,
         cookie: cookie?.value ?? null,
@@ -84,13 +118,16 @@ app
     )
     let ok = true
     if (mode === 'seed' || mode === 'control') {
-      ok = (await check(session.defaultSession, space, mode === 'seed')) && ok
-      ok = (await check(session.fromPartition('persist:webview'), space + '-webview', mode === 'seed')) && ok
+      const main = session.defaultSession
+      ok = (await check(main, space, mode === 'seed')) && ok
+      ok = (await check(session.fromPartition('persist:webview'), space + '-webview', mode === 'seed', main)) && ok
     } else
       for (const label of ['guest', 'A', 'guest', 'B', 'guest']) {
         const directory = location(label)
-        ok = (await check(session.fromPath(directory), label, false)) && ok
-        ok = (await check(session.fromPath(join(directory, 'Partitions', 'webview')), label + '-webview', false)) && ok
+        const main = session.fromPath(directory)
+        const webview = session.fromPath(join(directory, 'Partitions', 'webview'))
+        ok = (await check(main, label, false)) && ok
+        ok = (await check(webview, label + '-webview', false, main)) && ok
       }
     app.exit(ok ? 0 : 1)
   })
@@ -98,3 +135,8 @@ app
     console.error(e)
     app.exit(2)
   })
+
+setTimeout(() => {
+  console.error('Timed out awaiting storage probe completion')
+  app.exit(2)
+}, 30_000).unref()

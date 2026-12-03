@@ -3603,6 +3603,35 @@ describe('AiStreamManager', () => {
     })
   })
 
+  it('aborts and drains a live provider stream before a data-space switch completes', async () => {
+    useWatchdogTimers()
+
+    const controlled = controlledStream()
+    const started = Promise.withResolvers<AbortSignal>()
+    mockStreamText.mockImplementationOnce(async (request) => {
+      const signal = (request.requestOptions as { signal: AbortSignal }).signal
+      signal.addEventListener('abort', () => controlled.close(), { once: true })
+      started.resolve(signal)
+      return controlled.stream
+    })
+    const listener = new FakeListener('l:a')
+    startSingle(mgr, {
+      topicId: 'a',
+      modelId: 'provider-a::model-a',
+      request: req('a'),
+      listeners: [listener]
+    })
+    controlled.enqueue({ type: 'start' })
+    const signal = await started.promise
+    await flushUntil(() => listener.chunks.length >= 1)
+
+    await mgr.cancelActiveStreams('profile-switch')
+
+    expect(signal.aborted).toBe(true)
+    expect(listener.pausedResults).toHaveLength(1)
+    expect(listener.doneResults).toHaveLength(0)
+  })
+
   // ── idle timeout terminal classification ────────────────────────
   // The idle-chunk timer (withIdleTimeout) aborts `exec.abortController`
   // directly, never going through `mgr.abort`, so on the clean stream exit

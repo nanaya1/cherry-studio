@@ -1,10 +1,10 @@
 import dns from 'node:dns'
 import { BlockList, isIP } from 'node:net'
 
-import { net } from 'electron'
 import * as z from 'zod'
 
 import { application } from '@application'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { MiniAppManifestSchema } from '@shared/types/miniAppManifest'
 
 import { MiniAppUnavailableError } from '../errors'
@@ -182,7 +182,7 @@ export const networkCapability = {
           `Mini app "${appId}" may not fetch ${url}: the host resolves to a private address`
         )
       }
-      const response = await net.fetch(url, {
+      const response = await fetchFromDataSpace(url, {
         method,
         headers,
         ...(requestBody ? { body: requestBody } : {}),

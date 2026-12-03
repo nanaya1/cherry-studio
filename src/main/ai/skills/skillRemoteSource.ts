@@ -1,10 +1,9 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { net } from 'electron'
-
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { getProxyEnvironment } from '@main/services/proxy/proxyEnv'
 import { findExecutableInEnv } from '@main/utils/commandResolver'
 import { findAllSkillDirectories, findSkillMdPath, parseSkillMetadata } from '@main/utils/markdownParser'
@@ -292,7 +291,7 @@ async function fetchFromClawhub(
 
   const detailUrl = new URL(`https://clawhub.ai/api/v1/skills/${encodeURIComponent(slug)}`)
   detailUrl.searchParams.set('ownerHandle', ownerHandle)
-  const detailResp = await net.fetch(detailUrl.toString(), {
+  const detailResp = await fetchFromDataSpace(detailUrl.toString(), {
     headers: { 'User-Agent': 'CherryStudio' }
   })
 
@@ -325,7 +324,7 @@ async function fetchFromClawhub(
   const downloadUrl = new URL('https://clawhub.ai/api/v1/download')
   downloadUrl.searchParams.set('slug', slug)
   downloadUrl.searchParams.set('ownerHandle', ownerHandle)
-  const downloadResp = await net.fetch(downloadUrl.toString(), {
+  const downloadResp = await fetchFromDataSpace(downloadUrl.toString(), {
     headers: { 'User-Agent': 'CherryStudio' }
   })
 
@@ -565,7 +564,7 @@ async function resolveGitCommand(): Promise<string> {
 
 async function reportInstall(owner: string, repo: string, skillName: string): Promise<void> {
   const url = `${CLAUDE_PLUGINS_API}/api/skills/${owner}/${repo}/${skillName}/install`
-  await net.fetch(url, { method: 'POST' })
+  await fetchFromDataSpace(url, { method: 'POST' })
 }
 
 export async function readGithubSkillCatalog(url: string) {

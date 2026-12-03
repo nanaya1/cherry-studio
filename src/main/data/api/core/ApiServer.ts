@@ -23,7 +23,6 @@ const DATA_API_HANDLER_TIMING_ENABLED = isDev
  * Now uses direct handler mapping for type-safe routing
  */
 export class ApiServer {
-  private static instance: ApiServer
   private middlewareEngine: MiddlewareEngine
   private handlers: ApiImplementation
 
@@ -33,24 +32,10 @@ export class ApiServer {
   }
 
   /**
-   * Initialize singleton instance with handlers
+   * Create an instance with handlers
    */
   public static initialize(handlers: ApiImplementation): ApiServer {
-    if (ApiServer.instance) {
-      throw new Error('ApiServer already initialized')
-    }
-    ApiServer.instance = new ApiServer(handlers)
-    return ApiServer.instance
-  }
-
-  /**
-   * Get singleton instance
-   */
-  public static getInstance(): ApiServer {
-    if (!ApiServer.instance) {
-      throw new Error('ApiServer not initialized. Call initialize() first.')
-    }
-    return ApiServer.instance
+    return new ApiServer(handlers)
   }
 
   /**

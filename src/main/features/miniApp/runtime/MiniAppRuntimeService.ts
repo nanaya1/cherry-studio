@@ -9,13 +9,14 @@
 import path from 'node:path'
 
 import { eq } from 'drizzle-orm'
-import { session, webContents } from 'electron'
+import { webContents } from 'electron'
 
 import { application } from '@application'
 import { miniAppInstallationTable } from '@data/db/schemas/miniApp'
 import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase, Signal } from '@main/core/lifecycle'
 import { markSelfHardenedSession } from '@main/core/security/selfHardenedSessions'
+import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { getAppLanguage } from '@main/i18n'
 import type { CacheMiniAppAttention } from '@shared/data/cache/cacheValueTypes'
 import { MINI_APP_BRIDGE_CHANNEL, MINI_APP_STREAM_CHANNEL } from '@shared/ipc/schemas/miniAppBridge'
@@ -70,6 +71,7 @@ export class MiniAppQuiescingError extends Error {
 export class MiniAppRuntimeService extends BaseService {
   private readonly readyPartitions = new Set<string>()
   private readonly preparing = new Map<string, Promise<void>>()
+  private stopping = false
   /** `webContentsId -> appId`. Membership doubles as the guest's liveness flag. */
   private readonly guestAppIds = new Map<number, string>()
   /** AI streams this guest started, so they can be aborted when it dies. */
@@ -188,6 +190,7 @@ export class MiniAppRuntimeService extends BaseService {
     // through, `mini_app.runtime.prepare` included. Already resolved on a launch with
     // nothing to repair, which is almost all of them.
     const unrepaired = await this.recovered
+    if (this.stopping) throw new MiniAppQuiescingError(appId)
     // Fail closed for THIS app only — the others recovered and must still open. Its tree is
     // whatever the crash left, which the committed rows no longer describe, so admitting it
     // runs one version's code under another version's manifest and grants.
@@ -203,7 +206,7 @@ export class MiniAppRuntimeService extends BaseService {
     if (inflight) return inflight
 
     const run = (async () => {
-      const sess = session.fromPartition(partition)
+      const sess = getDataSpaceSession(partition)
       // BEFORE any policy is installed: from here on a generic session-wide pass must
       // leave this session alone, or it replaces what the next lines put on it.
       markSelfHardenedSession(sess)
@@ -225,6 +228,7 @@ export class MiniAppRuntimeService extends BaseService {
         }
         throw error
       }
+      this.registerDisposable(() => sess.protocol.unhandle(MINI_APP_SCHEME))
       this.sessionAppIds.set(sess, appId)
       this.readyPartitions.add(partition)
       logger.debug('Prepared mini app partition', { partition })
@@ -269,10 +273,12 @@ export class MiniAppRuntimeService extends BaseService {
   }
 
   isPartitionReady(appId: string): boolean {
-    return this.readyPartitions.has(miniAppPartition(appId))
+    return !this.stopping && this.readyPartitions.has(miniAppPartition(appId))
   }
 
   protected async onStop(): Promise<void> {
+    this.stopping = true
+    await Promise.allSettled(this.preparing.values())
     await miniAppActivityLog.flush()
   }
 

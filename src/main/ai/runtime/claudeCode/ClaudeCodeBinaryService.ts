@@ -6,13 +6,13 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
-import { net } from 'electron'
 import { valid as semverValid } from 'semver'
 import { extract } from 'tar'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import { regionService } from '@main/services/RegionService'
 import type { ClaudeCodeBinaryStatus } from '@shared/ai/claudeCodeBinary'
@@ -217,7 +217,7 @@ export class ClaudeCodeBinaryService extends BaseService {
     let lastPublished = 0
     this.publish({ phase: 'downloading', receivedBytes })
     try {
-      const response = await net.fetch(url, { signal: combined })
+      const response = await fetchFromDataSpace(url, { signal: combined })
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`)
       const totalBytes = Number(response.headers.get('content-length')) || undefined
       const hash = createHash('sha512')

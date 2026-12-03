@@ -7,10 +7,9 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { net } from 'electron'
-
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { regionService } from '@main/services/RegionService'
 import {
   MINI_APP_MAX_ICON_BYTES,
@@ -120,7 +119,7 @@ async function fetchManifestFrom(url: string): Promise<MiniAppDistributionManife
   // a third-party URL, and Electron sends session auth when unset (`electron.d.ts:20240`).
   const { signal, clear } = deadline(MINI_APP_SOURCE_TIMEOUT_MS)
   try {
-    const res = await net.fetch(url, { credentials: 'omit', redirect: 'error', signal })
+    const res = await fetchFromDataSpace(url, { credentials: 'omit', redirect: 'error', signal })
     if (!res.ok) throw new Error(`Failed to fetch mini app manifest: ${res.status}`)
 
     const chunks: Uint8Array[] = []
@@ -198,7 +197,7 @@ async function downloadPackage(
   idle: ReturnType<typeof deadline>,
   onProgress?: (received: number, total: number) => void
 ): Promise<DownloadedPackage> {
-  const res = await net.fetch(url, { credentials: 'omit', redirect: 'error', signal: idle.signal })
+  const res = await fetchFromDataSpace(url, { credentials: 'omit', redirect: 'error', signal: idle.signal })
   if (!res.ok) throw new Error(`Failed to download mini app package: ${res.status}`)
   const advertised = Number(res.headers.get('content-length') ?? NaN)
   if (Number.isFinite(advertised) && advertised > expected.size) {
@@ -260,7 +259,7 @@ export async function fetchIcon(
   const { signal, clear } = deadline(MINI_APP_SOURCE_TIMEOUT_MS)
   const chunks: Uint8Array[] = []
   try {
-    const res = await net.fetch(url, { credentials: 'omit', redirect: 'error', signal })
+    const res = await fetchFromDataSpace(url, { credentials: 'omit', redirect: 'error', signal })
     if (!res.ok) throw new Error(`Failed to fetch mini app icon: ${res.status}`)
 
     let received = 0

@@ -8,15 +8,21 @@
  * that handler, with a real LifecycleManager underneath.
  */
 
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
-import { app } from 'electron'
+import { app, type WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 
+import type { PathMap } from '@main/core/paths/pathRegistry'
+import { isDataSpaceSender, registerDataSpaceSender, trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import { BaseService } from '../../lifecycle/BaseService'
 import { SERVICE_STOP_TIMEOUT_MS, SHUTDOWN_TIMEOUT_MS } from '../../lifecycle/constants'
-import { DependsOn, Injectable } from '../../lifecycle/decorators'
+import { DependsOn, ErrorHandling, Injectable, ServicePhase } from '../../lifecycle/decorators'
 import { LifecycleManager } from '../../lifecycle/LifecycleManager'
 import { ServiceContainer } from '../../lifecycle/ServiceContainer'
 import { Phase } from '../../lifecycle/types'
@@ -104,6 +110,172 @@ describe('Application shutdown', () => {
 
     await vi.runAllTimersAsync()
   }
+
+  it('waits for an in-flight startup phase before destroying its services', async () => {
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const order: string[] = []
+
+    @Injectable('SlowBackgroundService')
+    @ServicePhase(Phase.Background)
+    class SlowBackgroundService extends BaseService {
+      protected override async onInit() {
+        started.resolve()
+        await finish.promise
+        order.push('ready')
+      }
+      protected override onStop() {
+        order.push('stop')
+      }
+      protected override onDestroy() {
+        order.push('destroy')
+      }
+    }
+
+    const application = Application.getInstance()
+    application['setupSignalHandlers'] = () => {}
+    application.__setPathMapForTesting(Object.freeze({}) as PathMap)
+    application.register(SlowBackgroundService)
+    vi.spyOn(bootConfigService, 'hasLoadError').mockReturnValue(false)
+    Object.assign(app, { whenReady: () => Promise.resolve() })
+
+    const boot = application.bootstrap()
+    await started.promise
+    const shutdown = application.shutdown()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(order).toEqual([])
+
+    finish.resolve()
+    await Promise.all([boot, shutdown])
+    expect(order).toEqual(['ready', 'stop', 'destroy'])
+    expect(application.isReady()).toBe(false)
+  })
+
+  it('starts fresh services against each data-space path after a clean stop', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'mea-activation-'))
+    const application = Application.getInstance()
+    const container = application.getContainer()
+    const opened = new Set<string>()
+    const failingRoot = path.join(root, 'broken')
+    Object.assign(app, { whenReady: () => Promise.resolve(), getAppPath: () => root })
+
+    @Injectable('DataSpaceResource')
+    @ErrorHandling('fail-fast')
+    class DataSpaceResource extends BaseService {
+      public file = ''
+      public readonly sender = {} as WebContents
+
+      protected override onInit() {
+        registerDataSpaceSender(this.sender)
+        this.file = application.getPath('app.database.file')
+        opened.add(this.file)
+        if (application.getPath('app.userdata') === failingRoot) throw new Error('Expected init failure')
+      }
+
+      protected override onDestroy() {
+        opened.delete(this.file)
+      }
+    }
+
+    try {
+      const guestFile = path.join(root, 'guest', 'Data', 'cherrystudio.sqlite')
+      const accountRoot = path.join(root, 'account')
+      const accountFile = path.join(accountRoot, 'Data', 'cherrystudio.sqlite')
+      application.__setPathMapForTesting(
+        Object.freeze({ 'app.database.file': guestFile, 'app.userdata': path.join(root, 'guest') }) as PathMap
+      )
+      application.register(DataSpaceResource)
+      await application.getLifecycleManager().startPhase(Phase.WhenReady)
+      const guest = container.get<DataSpaceResource>('DataSpaceResource')
+      expect(opened).toEqual(new Set([guestFile]))
+
+      await expect(application.preparePersonalProfileSwitch()).resolves.toEqual({ clean: true })
+      expect(opened.size).toBe(0)
+      await application.activateDataSpace(accountRoot, 'account', () => {
+        const activating = container.get<DataSpaceResource>('DataSpaceResource')
+        expect(isDataSpaceSender(activating.sender)).toBe(false)
+        expect(application.isDataSpaceActivating).toBe(true)
+      })
+
+      const account = container.get<DataSpaceResource>('DataSpaceResource')
+      expect(account).not.toBe(guest)
+      expect(isDataSpaceSender(account.sender)).toBe(true)
+      expect(isDataSpaceSender(guest.sender)).toBe(false)
+      expect(guest.isDestroyed).toBe(true)
+      expect(opened).toEqual(new Set([accountFile]))
+      expect(application.isReady()).toBe(true)
+
+      await expect(application.preparePersonalProfileSwitch()).resolves.toEqual({ clean: true })
+      await expect(application.activateDataSpace(failingRoot, 'account')).rejects.toThrow('Expected init failure')
+      expect(opened.size).toBe(0)
+      expect(application.isReady()).toBe(false)
+      await expect(
+        application.activateDataSpace(accountRoot, 'account', () => {
+          throw new Error('Expected selection write failure')
+        })
+      ).rejects.toThrow('Expected selection write failure')
+      expect(opened.size).toBe(0)
+      await application.activateDataSpace(accountRoot, 'account')
+      expect(opened).toEqual(new Set([accountFile]))
+    } finally {
+      await application.shutdown()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('blocks data-space activation when a service times out during stop', async () => {
+    const finish = Promise.withResolvers<void>()
+    @Injectable('UnstoppableDataSpaceResource')
+    class UnstoppableDataSpaceResource extends BaseService {
+      protected override onStop() {
+        return finish.promise
+      }
+    }
+
+    const application = Application.getInstance()
+    const container = application.getContainer()
+    application.register(UnstoppableDataSpaceResource)
+    await application.getLifecycleManager().startPhase(Phase.WhenReady)
+    const original = container.get<UnstoppableDataSpaceResource>('UnstoppableDataSpaceResource')
+
+    const stop = application.preparePersonalProfileSwitch()
+    await vi.advanceTimersByTimeAsync(SERVICE_STOP_TIMEOUT_MS)
+    await expect(stop).resolves.toEqual({ clean: false })
+    await expect(application.activateDataSpace(tmpdir(), 'account')).rejects.toThrow('stopped cleanly')
+    expect(container.get<UnstoppableDataSpaceResource>('UnstoppableDataSpaceResource')).toBe(original)
+    expect(original.isDestroyed).toBe(false)
+
+    await application.retryDataSpaceTeardown()
+    expect(original.isDestroyed).toBe(false)
+    finish.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    await application.retryDataSpaceTeardown()
+    expect(original.isDestroyed).toBe(true)
+  })
+
+  it('keeps source services alive if requests do not finish before a profile stop', async () => {
+    @Injectable('RequestResource')
+    class RequestResource extends BaseService {}
+
+    const application = Application.getInstance()
+    application.register(RequestResource)
+    await application.getLifecycleManager().startPhase(Phase.WhenReady)
+    const service = application.getContainer().get<RequestResource>('RequestResource')
+    const finish = Promise.withResolvers<void>()
+    const request = trackDataSpaceRequest(() => finish.promise)
+
+    const blocked = application.preparePersonalProfileSwitch()
+    await vi.advanceTimersByTimeAsync(SHUTDOWN_TIMEOUT_MS)
+    await expect(blocked).resolves.toEqual({ clean: false })
+    expect(service.isReady).toBe(true)
+
+    const retry = application.preparePersonalProfileSwitch()
+    expect(service.isReady).toBe(true)
+    finish.resolve()
+    await request
+    await expect(retry).resolves.toEqual({ clean: true })
+    expect(service.isDestroyed).toBe(true)
+  })
 
   it('should not force-exit when a single service times out, and still stop the rest', async () => {
     const stopped: string[] = []

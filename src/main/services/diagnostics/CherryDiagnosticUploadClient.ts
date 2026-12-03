@@ -2,9 +2,8 @@ import { createHash } from 'node:crypto'
 import { openAsBlob } from 'node:fs'
 import path from 'node:path'
 
-import { net } from 'electron'
-
 import { generateDiagnosticUploadHeaders } from '@main/ai/provider/cherryai'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { openReadableFileSnapshot, type ReadableFileSnapshot } from '@main/utils/file'
 import { type DiagnosticProcessingStatus, DiagnosticProcessingStatusSchema } from '@shared/data/types/diagnosticReport'
 import type { DiagnosticUploadFailureReason } from '@shared/ipc/schemas/diagnostics'
@@ -169,7 +168,7 @@ export class CherryDiagnosticUploadClient {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS)
     try {
-      const response = await net.fetch(`${diagnosticReportUrl(reportId)}/status`, {
+      const response = await fetchFromDataSpace(`${diagnosticReportUrl(reportId)}/status`, {
         headers: { Accept: 'application/json' },
         method: 'GET',
         redirect: 'manual',
@@ -242,7 +241,7 @@ export class CherryDiagnosticUploadClient {
       try {
         let response: Response
         try {
-          response = await net.fetch(DIAGNOSTIC_REPORT_BASE_URL, {
+          response = await fetchFromDataSpace(DIAGNOSTIC_REPORT_BASE_URL, {
             body: form,
             headers: { ...signatureHeaders },
             method: 'POST',

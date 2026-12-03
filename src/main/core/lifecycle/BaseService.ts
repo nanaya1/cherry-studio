@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 
 import { loggerService } from '@logger'
 import { DIAGNOSTICS_ENABLED, SLOW_THRESHOLD_MS } from '@main/core/diagnostics'
+import { isDataSpaceSender, trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 
 import { getServiceName } from './decorators'
 import { type Disposable, toDisposable } from './event'
@@ -12,7 +13,7 @@ const logger = loggerService.withContext('Lifecycle')
 /**
  * Abstract base class for all lifecycle-managed services
  * Provides lifecycle hooks and state management.
- * All services are singletons - attempting to instantiate twice will throw an error.
+ * Each service class can have only one live instance.
  */
 export abstract class BaseService {
   /** Track instantiated service classes to prevent duplicate instantiation */
@@ -140,7 +141,10 @@ export abstract class BaseService {
           }
         }
       : listener
-    ipcMain.handle(channel, handler)
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!isDataSpaceSender(event?.sender)) throw new Error('IPC sender belongs to an inactive data space')
+      return trackDataSpaceRequest(() => handler(event, ...args))
+    })
     return this.registerDisposable(() => ipcMain.removeHandler(channel))
   }
 
@@ -349,6 +353,7 @@ export abstract class BaseService {
     await this.onDestroy()
     this._cleanupDisposables()
     this._state = LifecycleState.Destroyed
+    BaseService.instances.delete(this.constructor)
   }
 
   /**

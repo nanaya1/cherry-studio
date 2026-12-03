@@ -18,6 +18,7 @@ import { buildAgentSessionTopicId } from '@main/ai/agentSession/topic'
 import { findPersistedToolOutput } from '@main/ai/messages/persistedToolOutput'
 import { AgentSessionForkError } from '@main/ai/runtime/fork'
 import { AiStreamAdmissionError, type MainDispatchRequest } from '@main/ai/streamManager'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { openRequestPath } from '@main/services/file'
 import { PathStaleVersionError } from '@main/utils/file'
 import { isAgentSessionForkFailureReason } from '@shared/ai/agentSessionFork'
@@ -57,7 +58,7 @@ async function exposeAiStreamAdmission<T>(op: () => Promise<T>): Promise<T> {
  */
 function senderWebContents(senderId: WindowId | null): Electron.WebContents | undefined {
   if (senderId == null) return undefined
-  return application.get('WindowManager').getWindow(senderId)?.webContents
+  return getWindowRenderer(application.get('WindowManager').getWindow(senderId))
 }
 
 /**

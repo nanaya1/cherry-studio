@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { setImmediate } from 'node:timers/promises'
 
-import { session, WebContentsView } from 'electron'
+import { WebContentsView } from 'electron'
 
 import { browserHistoryService, type BrowserVisitInput } from '@data/services/BrowserHistoryService'
+import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import type { BrowserImportOptions, BrowserImportReason, BrowserImportResult } from '@shared/ipc/schemas/browserImport'
 import { normalizeBrowserUrl } from '@shared/utils/browserUrl'
 import { getWebviewPartition, WebviewSecurityProfile } from '@shared/utils/webviewSecurity'
@@ -37,7 +38,7 @@ export async function importBrowserData(
   signal: AbortSignal
 ): Promise<BrowserImportResult> {
   const result = emptyImportResult()
-  const target = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
+  const target = getDataSpaceSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
   const cookieIssue = (reason: BrowserImportReason, failed = false) => {
     const category = result.cookies
     category[failed ? 'failed' : 'skipped']++

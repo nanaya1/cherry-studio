@@ -1,8 +1,8 @@
-import { net } from 'electron'
 import * as z from 'zod'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import type { CherryInBalance, CherryInProfile } from '@shared/ipc/schemas/cherryin'
 import { isSensitiveKey, REDACTED, redactSecretText } from '@shared/utils/redaction'
 
@@ -187,7 +187,7 @@ export class CherryInOAuthService {
           }
         }
       }),
-      (input, init) => net.fetch(input as RequestInfo, init),
+      (input, init) => fetchFromDataSpace(input as RequestInfo, init),
       {
         context: { apiHost },
         notSignedInMessage: 'OAuth session expired: failed to refresh access token',
@@ -277,7 +277,7 @@ export class CherryInOAuthService {
 
       if (token) {
         try {
-          await net.fetch(`${apiHost}/oauth2/revoke`, {
+          await fetchFromDataSpace(`${apiHost}/oauth2/revoke`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/x-www-form-urlencoded'

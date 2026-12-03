@@ -36,8 +36,8 @@ function getUserSystemPath(name: UserSystemPathName, fallback: string): string {
 }
 
 /**
- * Build the frozen path registry. Called once during preboot (after
- * `app.setPath('userData', ...)`, before `app.whenReady()`).
+ * Build a frozen path snapshot. Preboot uses the configured Electron paths.
+ * An explicit data space derives its paths without changing Electron globals.
  *
  * Every value must be resolvable in preboot — only sync Electron APIs,
  * `process.resourcesPath`, and Node built-ins. No service dependencies.
@@ -45,20 +45,22 @@ function getUserSystemPath(name: UserSystemPathName, fallback: string): string {
  * Access via `application.getPath(key, filename?)` only; do not import
  * this function directly (reserved for Application.ts and tests).
  */
-export function buildPathRegistry() {
+export function buildPathRegistry(dataSpace?: { root: string; kind: 'guest' | 'account' }) {
   // Intermediate vars (primitives only — no object literals in this file).
+  if (dataSpace && !path.isAbsolute(dataSpace.root)) throw new Error('Data space root must be absolute')
   const sysHome = os.homedir()
-  const appUserData = app.getPath('userData')
-  const integrationConfig = isPersonalAccountSpace()
+  const appUserData = dataSpace?.root ?? app.getPath('userData')
+  const accountSpace = dataSpace ? dataSpace.kind === 'account' : isPersonalAccountSpace()
+  const integrationConfig = accountSpace
     ? path.join(appUserData, 'SpaceIntegrations')
     : path.join(CHERRY_HOME, 'config')
-  const logs = app.getPath('logs')
+  const logs = dataSpace ? path.join(dataSpace.root, 'SpaceLogs') : app.getPath('logs')
   const appUserDataData = path.join(appUserData, 'Data')
   const appUserDataRuntime = path.join(appUserData, 'Runtime')
   const appUserDataProviderRegistryOverride = path.join(appUserDataRuntime, 'provider-registry-override')
   const appUserDataToolchain = path.join(appUserData, 'Toolchain')
   const appUserDataToolchainMise = path.join(appUserDataToolchain, 'mise')
-  const appSession = app.getPath('sessionData')
+  const appSession = dataSpace?.root ?? app.getPath('sessionData')
   const sysTemp = app.getPath('temp')
   const appTemp = path.join(
     sysTemp,

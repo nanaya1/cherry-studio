@@ -46,6 +46,18 @@ export class ServiceContainer {
     ServiceContainer.instance = null
   }
 
+  /** Preserve registration metadata while releasing a fully destroyed service set. */
+  public releaseDestroyedInstances(): void {
+    for (const [name, { instance }] of this.services) {
+      if (instance && !(instance as BaseService).isDestroyed) {
+        throw new Error(`Cannot activate while previous service '${name}' is still live`)
+      }
+    }
+    for (const entry of this.services.values()) {
+      entry.instance = undefined
+    }
+  }
+
   /**
    * Set condition context (for testing — inject a mock context)
    * @param ctx - Condition context to use for condition evaluation

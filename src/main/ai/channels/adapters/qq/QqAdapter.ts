@@ -1,7 +1,7 @@
-import { net } from 'electron'
 import { fileTypeFromBuffer } from 'file-type'
 import WebSocket from 'ws'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { type FileAttachment, type ImageAttachment, MAX_FILE_SIZE_BYTES } from '@main/utils/downloadAsBase64'
 import { sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
 
@@ -159,7 +159,7 @@ class QqAdapter extends ChannelAdapter {
       return this.tokenCache.accessToken
     }
 
-    const response = await net.fetch('https://bots.qq.com/app/getAppAccessToken', {
+    const response = await fetchFromDataSpace('https://bots.qq.com/app/getAppAccessToken', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -193,7 +193,7 @@ class QqAdapter extends ChannelAdapter {
     signal?: AbortSignal
   ): Promise<Response> {
     const token = await this.getAccessToken(signal)
-    const response = await net.fetch(endpoint, {
+    const response = await fetchFromDataSpace(endpoint, {
       method: options?.method ?? 'GET',
       headers: {
         Authorization: `QQBot ${token}`,
@@ -555,12 +555,12 @@ class QqAdapter extends ChannelAdapter {
             // SSRF guard: reject local/private/credentialed/non-http(s) targets from the
             // inbound payload before we fetch with the bot token (and before the retry).
             const safeUrl = sanitizeRemoteUrl(url)
-            const response = await net.fetch(safeUrl, {
+            const response = await fetchFromDataSpace(safeUrl, {
               headers: { Authorization: `QQBot ${token}`, 'X-Union-Appid': this.appId }
             })
             if (!response.ok) {
               // Retry without auth header (some CDN URLs are public)
-              const retry = await net.fetch(safeUrl)
+              const retry = await fetchFromDataSpace(safeUrl)
               if (!retry.ok) return
               const buffer = Buffer.from(await retry.arrayBuffer())
               // `att.size` is attacker-supplied metadata; cap on the real downloaded bytes.

@@ -207,7 +207,11 @@ describe('BaseService', () => {
       const service = new IpcService()
       await service._doInit()
 
-      expect(ipcMain.handle).toHaveBeenCalledWith('test-channel', handler)
+      const registered = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === 'test-channel')?.[1]
+      const event = {} as Electron.IpcMainInvokeEvent
+      expect(registered).toBeTypeOf('function')
+      registered?.(event, 'payload')
+      expect(handler).toHaveBeenCalledWith(event, 'payload')
     })
 
     it('ipcOn() should call ipcMain.on and track listener', async () => {

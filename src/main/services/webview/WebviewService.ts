@@ -1,10 +1,12 @@
 import { existsSync, promises as fs } from 'fs'
 
-import { app, dialog, session, webContents } from 'electron'
+import { app, dialog, webContents } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { getDataSpaceSession, getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { getAppLanguage, t } from '@main/i18n'
 import type { WindowId } from '@shared/ipc/types'
 import type { WebviewAnnotation, WebviewAnnotationTarget } from '@shared/types/webviewAnnotation'
@@ -29,7 +31,7 @@ const ANNOTATION_PARTITIONS = [
 ] as const
 
 const isAnnotationCapableSession = (guestSession: Electron.Session) =>
-  ANNOTATION_PARTITIONS.some((partition) => guestSession === session.fromPartition(partition))
+  ANNOTATION_PARTITIONS.some((partition) => guestSession === getDataSpaceSession(partition))
 
 interface ExportAnnotationsInput {
   webviewId: number
@@ -167,7 +169,7 @@ export class WebviewService extends BaseService {
    * Removes CherryStudio and Electron from the useragent.
    */
   private initSessionUserAgent() {
-    const wvSession = session.fromPartition(WEBVIEW_PARTITION)
+    const wvSession = getDataSpaceSession(WEBVIEW_PARTITION)
     const originUA = wvSession.getUserAgent()
     const newUA = originUA.replace(/CherryStudio\/\S+\s/, '').replace(/Electron\/\S+\s/, '')
 
@@ -222,6 +224,8 @@ export class WebviewService extends BaseService {
       // Local mini apps own a separate capability bridge and sandbox policy. Electron has
       // one preload slot, so writing here would silently replace that bridge.
       if (params.partition !== WEBVIEW_PARTITION) return
+      const scopedSession = getScopedDataSpaceSession(WEBVIEW_PARTITION)
+      if (scopedSession) webPreferences.session = scopedSession
       webPreferences.preload = preloadPath
       webPreferences.nodeIntegration = false
       webPreferences.nodeIntegrationInSubFrames = false
@@ -246,8 +250,8 @@ export class WebviewService extends BaseService {
     if (contents.isDestroyed()) return
     // Apply before the webview-only guard so popup windows on these sessions are covered too.
     if (
-      contents.session === session.fromPartition(WEBVIEW_PARTITION) ||
-      contents.session === session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
+      contents.session === getDataSpaceSession(WEBVIEW_PARTITION) ||
+      contents.session === getDataSpaceSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
     ) {
       contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     }
@@ -273,7 +277,8 @@ export class WebviewService extends BaseService {
 
     const hostWindow = senderId ? application.get('WindowManager').getWindow(senderId) : undefined
 
-    if (!hostWindow || guest.getType?.() !== 'webview' || guest.hostWebContents !== hostWindow.webContents) {
+    const host = getWindowRenderer(hostWindow)
+    if (!host || guest.getType?.() !== 'webview' || guest.hostWebContents !== host) {
       throw new Error('The caller does not own this webview')
     }
 
@@ -289,7 +294,7 @@ export class WebviewService extends BaseService {
   private findOwnedSiteWebview(webviewId: number, senderId: WindowId | null): Electron.WebContents | null {
     const guest = this.findOwnedGuest(webviewId, senderId)
     if (!guest) return null
-    if (guest.session !== session.fromPartition(WEBVIEW_PARTITION)) {
+    if (guest.session !== getDataSpaceSession(WEBVIEW_PARTITION)) {
       throw new Error('The caller does not own this webview')
     }
     return guest

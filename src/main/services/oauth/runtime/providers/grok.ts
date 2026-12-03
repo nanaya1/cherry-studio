@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 
-import { net } from 'electron'
 import * as z from 'zod'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { GROK_CLI_PROVIDER_ID } from '@shared/data/presets/grokCli'
 
 import { OAuthServiceError } from '../../errors'
@@ -38,7 +38,7 @@ function assertXaiEndpoint(url: string): string {
 
 async function discoverGrok(signal?: AbortSignal): Promise<Discovery> {
   if (grokDiscoveryCache) return grokDiscoveryCache
-  const response = await net.fetch(GROK_CONFIG.DISCOVERY_URL, {
+  const response = await fetchFromDataSpace(GROK_CONFIG.DISCOVERY_URL, {
     headers: { Accept: 'application/json' },
     signal
   })

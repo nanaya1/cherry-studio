@@ -1,6 +1,6 @@
-import { net } from 'electron'
 import * as z from 'zod'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { ENABLE_CHERRY_OFFICIAL_SERVICES } from '@shared/utils/constants'
 
 const releaseSchema = z.object({
@@ -16,7 +16,7 @@ export async function getAndroidDownloadUrl(country: string): Promise<string> {
   const endpoint = inChina
     ? 'https://api.gitcode.com/api/v5/repos/CherryHQ/cherry-studio-app/releases/latest'
     : 'https://api.github.com/repos/CherryHQ/cherry-studio-app/releases/latest'
-  const response = await net.fetch(endpoint, {
+  const response = await fetchFromDataSpace(endpoint, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(10_000)
   })

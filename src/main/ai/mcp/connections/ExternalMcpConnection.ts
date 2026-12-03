@@ -11,10 +11,10 @@ import {
   UnauthorizedError
 } from '@modelcontextprotocol/client'
 import { StdioClientTransport, type StdioServerParameters } from '@modelcontextprotocol/client/stdio'
-import { net } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import { defaultAppHeaders, mergeHeaders } from '@main/utils/http'
 import { removeEnvProxy } from '@main/utils/processRunner'
@@ -182,7 +182,7 @@ export async function createExternalMcpConnection({
           }
         }
         try {
-          return await net.fetch(target, requestInit)
+          return await fetchFromDataSpace(target, requestInit)
         } catch (error) {
           throw normalizeMcpTransportError(error)
         }

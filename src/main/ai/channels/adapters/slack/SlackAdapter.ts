@@ -1,6 +1,6 @@
-import { net } from 'electron'
 import WebSocket from 'ws'
 
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 import { type FileAttachment, type ImageAttachment, MAX_FILE_SIZE_BYTES } from '@main/utils/downloadAsBase64'
 import { clampSurrogateBoundary } from '@shared/utils/text'
@@ -267,7 +267,7 @@ class SlackAdapter extends ChannelAdapter {
   }
 
   private async getSocketModeUrl(signal?: AbortSignal): Promise<string> {
-    const response = await net.fetch(`${SLACK_API_BASE}/apps.connections.open`, {
+    const response = await fetchFromDataSpace(`${SLACK_API_BASE}/apps.connections.open`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.appToken}`,
@@ -494,7 +494,7 @@ class SlackAdapter extends ChannelAdapter {
    */
   private async downloadSlackFile(url: string): Promise<ImageAttachment | null> {
     try {
-      const response = await net.fetch(url, {
+      const response = await fetchFromDataSpace(url, {
         headers: { Authorization: `Bearer ${this.botToken}` }
       })
       if (!response.ok) return null
@@ -512,7 +512,7 @@ class SlackAdapter extends ChannelAdapter {
 
   private async downloadSlackFileAsAttachment(url: string, filename: string): Promise<FileAttachment | null> {
     try {
-      const response = await net.fetch(url, {
+      const response = await fetchFromDataSpace(url, {
         headers: { Authorization: `Bearer ${this.botToken}` }
       })
       if (!response.ok) return null
@@ -642,7 +642,7 @@ class SlackAdapter extends ChannelAdapter {
   // ─── Slack Web API Helper ──────────────────────────────────
 
   private async apiRequest(method: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
-    const response = await net.fetch(`${SLACK_API_BASE}/${method}`, {
+    const response = await fetchFromDataSpace(`${SLACK_API_BASE}/${method}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.botToken}`,

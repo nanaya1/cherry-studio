@@ -201,7 +201,7 @@ type ResolvedPreferenceKey =
 @DependsOn(['DbService'])
 export class PreferenceService extends BaseService {
   private windowSubscriptions = new Map<number, Set<string>>() // windowId -> Set<keys>
-  private cache: PreferenceDefaultScopeType = DefaultPreferences.default
+  private cache: PreferenceDefaultScopeType = structuredClone(DefaultPreferences.default)
 
   // Custom notifier for main process change notifications
   private notifier = new PreferenceNotifier()

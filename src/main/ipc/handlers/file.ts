@@ -1,6 +1,7 @@
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { logFailure } from '@main/core/logger/logFailure'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import {
   assertOutsideManagedStorageMutation,
   ContentCommittedMetadataPendingError,
@@ -33,7 +34,7 @@ import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
  * `file.tree.create` refuses instead of leaking a watcher nobody reads.
  */
 function senderWebContents(senderId: WindowId | null): Electron.WebContents | undefined {
-  return senderId == null ? undefined : application.get('WindowManager').getWindow(senderId)?.webContents
+  return senderId == null ? undefined : getWindowRenderer(application.get('WindowManager').getWindow(senderId))
 }
 
 function requireManagedSender(senderId: WindowId | null): TreeOwner {

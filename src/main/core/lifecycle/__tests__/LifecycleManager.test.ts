@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BaseService } from '../BaseService'
 import { when } from '../conditions'
 import { SERVICE_STOP_TIMEOUT_MS } from '../constants'
-import { Conditional, DependsOn, ErrorHandling, Injectable } from '../decorators'
+import { Conditional, DependsOn, ErrorHandling, Injectable, ServicePhase } from '../decorators'
 import { LifecycleManager } from '../LifecycleManager'
 import { ServiceContainer } from '../ServiceContainer'
 import { LifecycleEvents, LifecycleState, type Pausable, Phase, ServiceInitError } from '../types'
@@ -141,6 +141,90 @@ describe('LifecycleManager', () => {
   // ── Error handling strategies ──
 
   describe('error handling', () => {
+    it('releases resources opened before a startup layer fails', async () => {
+      const openResources = new Set<string>()
+      const teardown: string[] = []
+
+      class ResourceService extends BaseService {
+        constructor(private readonly resource: string) {
+          super()
+        }
+
+        protected override onInit() {
+          openResources.add(this.resource)
+        }
+
+        protected override onStop() {
+          teardown.push(`stop ${this.resource}`)
+        }
+
+        protected override onDestroy() {
+          openResources.delete(this.resource)
+          teardown.push(`destroy ${this.resource}`)
+        }
+      }
+
+      @Injectable('ParentResource')
+      class ParentResource extends ResourceService {
+        constructor() {
+          super('parent')
+        }
+      }
+
+      @Injectable('SiblingResource')
+      @DependsOn(['ParentResource'])
+      class SiblingResource extends ResourceService {
+        constructor() {
+          super('sibling')
+        }
+      }
+
+      @Injectable('FailingResource')
+      @DependsOn(['ParentResource'])
+      @ErrorHandling('fail-fast')
+      class FailingResource extends ResourceService {
+        constructor() {
+          super('failing')
+        }
+
+        protected override onInit() {
+          super.onInit()
+          throw new Error('Resource initialization failed')
+        }
+      }
+
+      @Injectable('DeferredResource')
+      @ServicePhase(Phase.Background)
+      class DeferredResource extends BaseService {
+        constructor() {
+          super()
+          openResources.add('deferred')
+        }
+
+        protected override onDestroy() {
+          openResources.delete('deferred')
+        }
+      }
+
+      const manager = LifecycleManager.getInstance()
+      const container = manager['container']
+      container.register(ParentResource)
+      container.register(SiblingResource)
+      container.register(FailingResource)
+      container.register(DeferredResource)
+      container.get('DeferredResource')
+
+      await expect(initializeServices(manager)).rejects.toThrow(ServiceInitError)
+      expect(openResources).toEqual(new Set(['parent', 'sibling', 'failing', 'deferred']))
+
+      await expect(manager.stopAll()).resolves.toEqual({ timedOut: [], failed: [] })
+      await expect(manager.destroyAll()).resolves.toEqual({ timedOut: [], failed: [] })
+      expect(openResources.size).toBe(0)
+      expect(teardown.slice(0, 3)).toEqual(expect.arrayContaining(['stop parent', 'stop sibling', 'stop failing']))
+      expect(teardown[2]).toBe('stop parent')
+      expect(teardown[5]).toBe('destroy parent')
+    })
+
     it('should throw ServiceInitError for fail-fast strategy', async () => {
       @Injectable('CriticalService')
       @ErrorHandling('fail-fast')

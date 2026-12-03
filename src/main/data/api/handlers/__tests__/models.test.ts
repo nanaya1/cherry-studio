@@ -76,7 +76,7 @@ describe('Model handler validation', () => {
   it('allows tuning a managed model while keeping its availability under Cowork control', async () => {
     isAccountSpace.mockReturnValue(true)
     const patchModel = modelHandlers['/models/:uniqueModelId*'].PATCH
-    const params = { uniqueModelId: 'xuelang::assigned' }
+    const params = { uniqueModelId: 'xuelang::assigned' } as const
     updateMock.mockReturnValueOnce({ contextWindow: 128_000 })
     await expect(patchModel({ params, body: { contextWindow: 128_000 } })).resolves.toEqual({
       contextWindow: 128_000

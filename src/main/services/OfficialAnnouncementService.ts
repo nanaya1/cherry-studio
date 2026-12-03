@@ -1,9 +1,10 @@
-import { app, BrowserWindow, net } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import * as z from 'zod'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { ENABLE_CHERRY_OFFICIAL_SERVICES } from '@shared/utils/constants'
 
 const logger = loggerService.withContext('OfficialAnnouncementService')
@@ -142,7 +143,7 @@ export class OfficialAnnouncementService extends BaseService {
       let offset = 0
       while (!controller.signal.aborted) {
         url.searchParams.set('offset', String(offset))
-        const response = await net.fetch(url.toString(), {
+        const response = await fetchFromDataSpace(url.toString(), {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
         })
         if (!response.ok) throw new Error(`Announcement request failed with HTTP ${response.status}`)

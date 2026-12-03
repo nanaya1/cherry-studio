@@ -46,7 +46,7 @@ const dbService = application.get('DbService')
 setupSignalHandlers()                    ← SIGINT/SIGTERM → graceful shutdown
 setupQuitHandlers()                      ← before-quit (preventQuit gate) + will-quit (shutdown)
     │
-    ├── startPhase(Background)           ← fire-and-forget (non-blocking)
+    ├── startPhase(Background)           ← concurrent with foreground startup
     │
     ├── startPhase(BeforeReady)  ─┐
     │                             ├──── run in parallel
@@ -61,7 +61,9 @@ setupQuitHandlers()                      ← before-quit (preventQuit gate) + wi
             └── allReady()               ← notify all services the system is fully ready
 ```
 
-If a `fail-fast` service throws during bootstrap, a dialog is shown offering Exit or Restart.
+If a `fail-fast` service throws during bootstrap, a dialog is shown offering Exit or Restart after the started phases settle. If shutdown begins during startup, teardown waits for the started phases to settle so their services are included in cleanup. The process-level shutdown deadline still applies.
+
+The data-space lifecycle can install a new path snapshot and construct fresh service instances after a clean profile stop. Windows may register as request senders during activation. Their requests are admitted after service startup and the caller's selection commit succeed. The main window is opened by the switch caller after activation. If startup or commit throws, the lifecycle tears down the attempted service set. A caller can reactivate the previous space if that cleanup succeeds.
 
 ## Shutdown Flow
 

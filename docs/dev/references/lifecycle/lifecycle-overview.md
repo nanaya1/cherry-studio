@@ -169,7 +169,9 @@ After all phases complete:
 | Timed-out hook | State at the deadline | Not emitted | Then |
 | -------------- | --------------------- | ----------- | ---- |
 | `onStop()` | `Stopping`, set on entry; disposables not yet cleaned | `SERVICE_STOPPED` | `destroyAll()` skips a service whose stop is still in flight |
-| `onDestroy()` | **whatever it was before the call** — `_doDestroy` writes no state until it finishes. `Stopped` after a normal stop, `Stopping` after a failed one, `Ready` when `destroyAll()` runs without a preceding stop (bootstrap aborted before `stopAll` had anything to do) | `SERVICE_DESTROYED` | nothing further; the pass is over |
+| `onDestroy()` | **whatever it was before the call** — `_doDestroy` writes no state until it finishes. `Stopped` after a normal stop, `Stopping` after a failed one, or the current initialization state when calling `destroyAll()` directly | `SERVICE_DESTROYED` | nothing further; the pass is over |
+
+A failed startup phase retains the initialization order through the failing layer. After that phase settles, teardown can stop and destroy services in reverse order, including services that acquired resources before reporting a startup error. The destroy pass also releases instances obtained before their own initialization layer ran.
 
 An abandoned hook that settles later completes its own teardown, but how far depends on **how** it settles:
 

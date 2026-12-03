@@ -10,10 +10,10 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { net } from 'electron'
 import * as z from 'zod'
 
 import { loggerService } from '@logger'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { MAX_FILE_SIZE_BYTES } from '@main/utils/downloadAsBase64'
 
 const logger = loggerService.withContext('WeChatProtocol')
@@ -247,7 +247,7 @@ async function cdnDownloadImage(item: ImageItem): Promise<Buffer | null> {
     return null
   }
 
-  const response = await net.fetch(url, { method: 'GET' })
+  const response = await fetchFromDataSpace(url, { method: 'GET' })
 
   if (!response.ok) {
     return null
@@ -311,7 +311,7 @@ async function cdnDownloadFile(item: DownloadableFileItem): Promise<Buffer | nul
     return null
   }
 
-  const response = await net.fetch(url, { method: 'GET' })
+  const response = await fetchFromDataSpace(url, { method: 'GET' })
 
   if (!response.ok) {
     return null
@@ -390,7 +390,7 @@ async function cdnUploadMedia(
   const uploadUrl = uploadFullUrl
     ? uploadFullUrl
     : `${CDN_BASE_URL}/upload?encrypted_query_param=${encodeURIComponent(uploadParam!)}&filekey=${encodeURIComponent(filekey)}`
-  const uploadResp = await net.fetch(uploadUrl, {
+  const uploadResp = await fetchFromDataSpace(uploadUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: new Uint8Array(ciphertext)
@@ -485,7 +485,7 @@ async function apiFetch(
   const url = `${baseUrlOrigin}${endpoint}`
   const timeoutSignal = AbortSignal.timeout(timeoutMs)
   const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
-  const response = await net.fetch(url, {
+  const response = await fetchFromDataSpace(url, {
     method: 'POST',
     headers: buildHeaders(token, uin),
     body: JSON.stringify(body),
@@ -497,7 +497,7 @@ async function apiFetch(
 
 async function apiGet(baseUrlOrigin: string, urlPath: string, headers: Record<string, string> = {}): Promise<unknown> {
   const url = `${baseUrlOrigin}${urlPath}`
-  const response = await net.fetch(url, { method: 'GET', headers })
+  const response = await fetchFromDataSpace(url, { method: 'GET', headers })
   return parseJsonResponse(response, urlPath)
 }
 

@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 
-import { net, shell } from 'electron'
+import { shell } from 'electron'
 import * as z from 'zod'
 
 import { loggerService } from '@logger'
 import { TOKEN_DANCE_APP_URL } from '@main/ai/provider/constants'
+import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { t } from '@main/i18n'
 
 const logger = loggerService.withContext('TokenDanceOAuth')
@@ -171,7 +172,7 @@ function buildAuthorizationUrl(callbackUrl: string, codeChallenge: string): stri
 }
 
 async function exchangeCode(code: string, codeVerifier: string): Promise<string> {
-  const response = await net.fetch(TOKEN_DANCE_CONFIG.exchangeUrl, {
+  const response = await fetchFromDataSpace(TOKEN_DANCE_CONFIG.exchangeUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code, code_verifier: codeVerifier, code_challenge_method: 'S256' }),
