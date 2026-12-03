@@ -1,6 +1,7 @@
 import { app, webContents } from 'electron'
 
 import { application } from '@application'
+import { getScopedProfilePartitionSession } from '@main/services/profileSession'
 
 import { installNavigationPolicy } from './navigation'
 import { installWebRtcPolicy } from './network'
@@ -88,6 +89,8 @@ export function installMiniAppWebviewHost(hostContents: Electron.WebContents): v
       return
     }
     // Imposed here, never accepted from the renderer.
+    const scopedSession = getScopedProfilePartitionSession(params.partition)
+    if (scopedSession) webPreferences.session = scopedSession
     applyMiniAppWebviewPolicy(event, webPreferences, params, runtime.bridgePreloadPath)
   })
 

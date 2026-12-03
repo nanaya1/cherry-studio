@@ -206,7 +206,7 @@ describe('WebviewService webview ownership', () => {
     guestById.clear()
     getAllWebContents.mockReturnValue([])
     host = {}
-    getWindow.mockReturnValue({ webContents: host })
+    getWindow.mockReturnValue({ webContents: host, isDestroyed: () => false })
     service = new WebviewService()
   })
 
@@ -317,7 +317,7 @@ describe('WebviewService webview ownership', () => {
     await expect(service.exportAnnotations(input(sessionId), 'other')).rejects.toThrow(
       'The caller does not own this webview'
     )
-    getWindow.mockReturnValue({ webContents: host })
+    getWindow.mockReturnValue({ webContents: host, isDestroyed: () => false })
     guest.session = localSession
     await expect(service.exportAnnotations(input(sessionId), 'owner')).rejects.toThrow(
       'The caller does not own this webview'
@@ -409,7 +409,7 @@ describe('WebviewService webview ownership', () => {
     expect(() => service.setOpenLinkExternal(7, false, 'other')).toThrow('The caller does not own this webview')
     expect(guest.setWindowOpenHandler).toHaveBeenCalledTimes(2)
 
-    getWindow.mockReturnValue({ webContents: host })
+    getWindow.mockReturnValue({ webContents: host, isDestroyed: () => false })
     guest.session = localSession
     expect(() => service.setOpenLinkExternal(7, false, 'owner')).toThrow('The caller does not own this webview')
     expect(guest.setWindowOpenHandler).toHaveBeenCalledTimes(2)
@@ -484,7 +484,7 @@ describe('WebviewService webview ownership', () => {
     const sessionId = initializeReady(service, guest)
     const result = service.exportAnnotations(input(sessionId), 'owner')
     await vi.waitFor(() => expect(guest.debugger.attach).toHaveBeenCalledOnce())
-    getWindow.mockReturnValue({ webContents: {} })
+    getWindow.mockReturnValue({ webContents: {}, isDestroyed: () => false })
     release?.({})
 
     await expect(result).rejects.toThrow('The caller does not own this webview')

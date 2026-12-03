@@ -1,3 +1,4 @@
+import { getProfilePartitionSession } from '@main/services/profileSession'
 /**
  * The one place that knows how a mini app's session partition is named.
  *
@@ -7,8 +8,6 @@
  * alone: a mini app configures its own session, preload and headers, and a process-wide
  * pass that writes over any of them is not extra hardening, it is a silent replacement.
  */
-
-import { session } from 'electron'
 
 export const MINI_APP_PARTITION_PREFIX = 'persist:miniapp:'
 
@@ -50,7 +49,7 @@ export function miniAppIdOfPartition(partition: string): string {
  * can prepare and attach on any appId it names.
  */
 export async function clearMiniAppPartition(appId: string): Promise<void> {
-  const sess = session.fromPartition(miniAppPartition(appId))
+  const sess = getProfilePartitionSession(miniAppPartition(appId))
   await sess.clearStorageData()
   await sess.clearCache()
   // `clearCodeCaches`, plural — the singular does not exist on Session.

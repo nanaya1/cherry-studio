@@ -154,7 +154,7 @@ const PinnedTabButton = ({
 }
 
 const MACOS_TAB_STRIP_TRAFFIC_LIGHT_RESERVE =
-  'max(0px, calc(env(titlebar-area-x, 0px) - var(--sidebar-width, 0px) + 2px))'
+  'max(0px, calc(var(--macos-traffic-light-inset, env(titlebar-area-x, 0px)) - var(--sidebar-width, 0px) + 2px))'
 
 type BackButtonProps = {
   onBack: () => void
@@ -923,7 +923,7 @@ export const AppShellTabBar = ({
                   paddingLeft: isFocusedTab
                     ? focusedTabBreadcrumb
                       ? MACOS_TAB_STRIP_TRAFFIC_LIGHT_RESERVE
-                      : 'env(titlebar-area-x)'
+                      : 'var(--macos-traffic-light-inset, env(titlebar-area-x))'
                     : MACOS_TAB_STRIP_TRAFFIC_LIGHT_RESERVE
                 }
               : undefined

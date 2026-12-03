@@ -1,5 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { app, type BrowserWindow, dialog, session, webContents } from 'electron'
+import { app, type BrowserWindow, dialog, webContents } from 'electron'
 
 import { application } from '@application'
 import { assistantDataService } from '@data/services/AssistantService'
@@ -7,6 +7,7 @@ import { browserHistoryService } from '@data/services/BrowserHistoryService'
 import { topicService } from '@data/services/TopicService'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, LifecycleState, Phase, ServicePhase } from '@main/core/lifecycle'
+import { getProfilePartitionSession } from '@main/services/profileSession'
 import { sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import type { BrowserImportOptions, BrowserImportResult } from '@shared/ipc/schemas/browserImport'
@@ -64,11 +65,11 @@ export class BrowserSessionService extends BaseService {
 
   protected onInit(): void {
     const guests = new Map<Electron.WebContents, () => void>()
-    const ordinary = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
+    const ordinary = getProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
     const profiles = [
       ordinary,
-      session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentDevPreview)),
-      session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentHtmlArtifact))
+      getProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.AgentDevPreview)),
+      getProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.AgentHtmlArtifact))
     ]
     const track = (_event: Electron.Event | undefined, guest: Electron.WebContents) => {
       if (
@@ -271,7 +272,7 @@ export class BrowserSessionService extends BaseService {
 
   clearData(kind: 'site_data' | 'cache' | 'history'): Promise<void> {
     return this.runDataOperation(async () => {
-      const profile = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
+      const profile = getProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
       if (kind !== 'site_data') {
         this.faviconCapture.abort()
         try {

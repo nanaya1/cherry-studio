@@ -25,7 +25,7 @@ import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
  * `file.tree.create` refuses instead of leaking a watcher nobody reads.
  */
 function senderWebContents(senderId: WindowId | null): Electron.WebContents | undefined {
-  return senderId == null ? undefined : application.get('WindowManager').getWindow(senderId)?.webContents
+  return senderId == null ? undefined : application.get('WindowManager').getWindowContents(senderId)
 }
 
 function requireManagedSender(senderId: WindowId | null): TreeOwner {

@@ -105,7 +105,14 @@ export async function startBusinessRuntime(
 ): Promise<void> {
   if (options.rebuildRuntime) {
     // Rebuilds the runtime in place (no separate init) via prepareProfileRuntime.
-    applyProfileIsolationPaths(context as ProfileLaunchContext, electronPrebootApi())
+    const runtime = electronPrebootApi()
+    applyProfileIsolationPaths(context as ProfileLaunchContext, {
+      ...runtime,
+      // Chromium owns the startup sessionData path for the lifetime of the process.
+      setPath: (name, value) => {
+        if (name !== 'sessionData') runtime.setPath(name, value)
+      }
+    })
     logger.info('Rebuilt profile runtime for same-process business start')
     // 冷启动由 ProfilePrebootCoordinator 开启 boot attempt；同进程重建没有走 preboot，
     // 必须在这里补一次，否则末尾的 markProfileBootSuccessful 找不到 started attempt
@@ -312,5 +319,8 @@ async function completeBusinessStartup(
   // same-process activation) is a no-op, so handlers keep referencing the live
   // direct-import singletons rather than stale destroyed instances.
   await registerIpc()
-  if (context?.mode === 'business') await markProfileBootSuccessful(context)
+  if (context?.mode === 'business') {
+    if (options.rebuildRuntime) await application.get('WindowManager').mainWindowReady
+    await markProfileBootSuccessful(context)
+  }
 }

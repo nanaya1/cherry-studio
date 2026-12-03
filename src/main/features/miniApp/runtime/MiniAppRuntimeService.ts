@@ -1,3 +1,4 @@
+import path from 'node:path'
 /**
  * Owns everything per-running-mini-app: the session partition, the protocol and
  * network policy on it, and the webContents -> appId map the bridge uses to
@@ -6,10 +7,8 @@
  * That map is the security-critical part — a guest-supplied appId is never trusted.
  */
 
-import path from 'node:path'
-
 import { eq } from 'drizzle-orm'
-import { session, webContents } from 'electron'
+import { webContents } from 'electron'
 
 import { application } from '@application'
 import { miniAppInstallationTable } from '@data/db/schemas/miniApp'
@@ -17,6 +16,7 @@ import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase, Signal } from '@main/core/lifecycle'
 import { markSelfHardenedSession } from '@main/core/security/selfHardenedSessions'
 import { getAppLanguage } from '@main/i18n'
+import { getProfilePartitionSession } from '@main/services/profileSession'
 import type { CacheMiniAppAttention } from '@shared/data/cache/cacheValueTypes'
 import { MINI_APP_BRIDGE_CHANNEL, MINI_APP_STREAM_CHANNEL } from '@shared/ipc/schemas/miniAppBridge'
 import { MINI_APP_SCHEME, MiniAppManifestSchema, resolveLocalizedText } from '@shared/types/miniAppManifest'
@@ -203,7 +203,7 @@ export class MiniAppRuntimeService extends BaseService {
     if (inflight) return inflight
 
     const run = (async () => {
-      const sess = session.fromPartition(partition)
+      const sess = getProfilePartitionSession(partition)
       // BEFORE any policy is installed: from here on a generic session-wide pass must
       // leave this session alone, or it replaces what the next lines put on it.
       markSelfHardenedSession(sess)

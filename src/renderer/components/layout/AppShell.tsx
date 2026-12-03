@@ -1,3 +1,6 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+
 import { useCache, usePersistCache } from '@data/hooks/useCache'
 import { QuickPanelProvider } from '@renderer/components/QuickPanel'
 import { useCommandHandler } from '@renderer/hooks/command'
@@ -13,8 +16,6 @@ import { SINGLE_TAB_MODE } from '@renderer/utils/tabMode'
 import { DefaultRendererPersistCache } from '@shared/data/cache/cacheSchemas'
 import { isSettingsPath } from '@shared/data/types/settingsPath'
 import { MIN_WINDOW_HEIGHT, SECOND_MIN_WINDOW_WIDTH } from '@shared/utils/window'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 
 import Sidebar, { SidebarTitleBarIdentity } from '../app/Sidebar'
 import { createRecentRouteEntryFromTab, recordGlobalSearchRecentEntry } from '../GlobalSearch/globalSearchGroups'
@@ -249,7 +250,7 @@ export const AppShell = () => {
               data-testid="collapsed-sidebar-title-bar-actions"
               className={cn(
                 'z-30 flex h-11 shrink-0 items-center gap-1 [-webkit-app-region:no-drag]',
-                isMac && !isFullscreen ? 'ml-[env(titlebar-area-x)]' : 'ml-2'
+                isMac && !isFullscreen ? 'ml-[var(--macos-traffic-light-inset)]' : 'ml-2'
               )}>
               <SidebarExpandButton onClick={() => setSidebarWidth(DefaultRendererPersistCache['ui.sidebar.width'])} />
               {isMac && <GlobalSearchButton />}
@@ -354,13 +355,14 @@ export const AppShell = () => {
         <div
           className={cn(
             'relative flex h-screen w-screen flex-row overflow-hidden text-foreground',
+            '[--macos-traffic-light-inset:max(78px,env(titlebar-area-x,0px))]',
             isMacTransparentWindow ? 'bg-transparent' : 'bg-sidebar'
           )}>
           {!isFullscreen && (
             <div
               aria-hidden="true"
               data-testid="macos-traffic-light-drag-region"
-              className="pointer-events-none absolute top-0 left-0 h-11 w-[env(titlebar-area-x)] [-webkit-app-region:drag]"
+              className="pointer-events-none absolute top-0 left-0 h-11 w-[var(--macos-traffic-light-inset)] [-webkit-app-region:drag]"
             />
           )}
           {!hideSidebar && !isSidebarHidden && (

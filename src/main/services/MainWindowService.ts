@@ -3,7 +3,7 @@ import path from 'path'
 
 import { optimizer } from '@electron-toolkit/utils'
 import type { BrowserWindow } from 'electron'
-import { app, dialog, nativeImage, nativeTheme, session, shell } from 'electron'
+import { app, dialog, nativeImage, nativeTheme, shell } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
@@ -11,6 +11,7 @@ import { installDevtoolsExtensions } from '@main/core/devtools'
 import { BaseService, Emitter, type Event, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isLinux, isMac, isWin } from '@main/core/platform'
 import { isAppRendererUrl } from '@main/core/security/validateSender'
+import { getWindowRenderer, wasMainWindowRetained } from '@main/core/window/MainWindowContent'
 import { WindowType } from '@main/core/window/types'
 import { isMiniAppPartition } from '@main/features/miniApp/runtime/partition'
 import { t } from '@main/i18n'
@@ -33,7 +34,7 @@ import { MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH } from '@shared/utils/window'
 import iconPath from '../../../build/icon.png?asset'
 import { isSafeExternalUrl } from '../utils/externalUrlSafety'
 import { contextMenu } from './ContextMenu'
-import { getBusinessSession } from './profileSession'
+import { getBusinessSession, getProfilePartitionSession, getScopedProfilePartitionSession } from './profileSession'
 
 const logger = loggerService.withContext('MainWindowService')
 
@@ -118,10 +119,10 @@ export class MainWindowService extends BaseService {
         // Tab attach delivery is only valid while the renderer's listener is
         // mounted; a reload or crash tears it down. Mirrors ProtocolService's
         // readiness reset wiring.
-        window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+        getWindowRenderer(window)?.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
           if (isMainFrame && !isInPlace) resetMainRendererTabAttachDelivery()
         })
-        window.webContents.on('render-process-gone', resetMainRendererTabAttachDelivery)
+        getWindowRenderer(window)?.on('render-process-gone', resetMainRendererTabAttachDelivery)
       })
     )
     this.registerDisposable(
@@ -237,7 +238,7 @@ export class MainWindowService extends BaseService {
 
   /** Reload the main window if present (read at call time for singleton-reopen safety). */
   public reloadMainWindow(): void {
-    this.mainWindow?.reload()
+    getWindowRenderer(this.mainWindow)?.reload()
   }
 
   /** Start the native close flow when `windowId` identifies the current main window. */
@@ -294,14 +295,15 @@ export class MainWindowService extends BaseService {
     // re-apply the saved maximized state here, on our own show schedule (tray
     // launch defers it to first show — see setupMaximize).
     const saved = application.get('WindowManager').peekWindowBounds(WindowType.Main)
-    this.setupMaximize(mainWindow, saved?.isMaximized ?? false)
+    if (!wasMainWindowRetained(mainWindow)) this.setupMaximize(mainWindow, saved?.isMaximized ?? false)
 
     this.setupWebviewSecurityProfiles(mainWindow)
     this.setupWindowEvents(mainWindow)
     this.setupWebContentsHandlers(mainWindow)
     this.setupWindowLifecycleEvents(mainWindow)
     this.setupMainWindowMonitor(mainWindow)
-    replaceDevtoolsFont(mainWindow)
+    const contents = getWindowRenderer(mainWindow)
+    if (contents) replaceDevtoolsFont(contents)
     // Content loading is handled by WindowManager via the registry's htmlPath.
   }
 
@@ -334,17 +336,18 @@ export class MainWindowService extends BaseService {
   }
 
   private setupMainWindowMonitor(mainWindow: BrowserWindow) {
-    mainWindow.webContents.on('render-process-gone', (_, details) => {
+    const contents = getWindowRenderer(mainWindow)
+    contents?.on('render-process-gone', (_, details) => {
       logger.error(`Renderer process crashed with: ${JSON.stringify(details)}`)
       // A window being torn down can report its renderer gone after the webContents is
       // destroyed, where reload() throws and hides the real crash behind a dialog.
-      if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return
+      if (mainWindow.isDestroyed() || !contents || contents.isDestroyed()) return
       const currentTime = Date.now()
       const lastCrashTime = this.lastRendererProcessCrashTime
       this.lastRendererProcessCrashTime = currentTime
       if (currentTime - lastCrashTime > 60 * 1000) {
         // 如果大于1分钟，则重启渲染进程
-        mainWindow.webContents.reload()
+        contents.reload()
       } else {
         // 如果小于1分钟，则退出应用, 可能是连续crash，需要退出应用
         application.forceExit(1)
@@ -398,7 +401,7 @@ export class MainWindowService extends BaseService {
     clearPolicy?: () => void,
     allowDownloads = false
   ) {
-    const restrictedSession = session.fromPartition(partition)
+    const restrictedSession = getProfilePartitionSession(partition)
     const handleWillDownload = (event: Electron.Event) => event.preventDefault()
     const userAgent = restrictedSession
       .getUserAgent()
@@ -444,12 +447,14 @@ export class MainWindowService extends BaseService {
   }
 
   private setupWebviewSecurityProfiles(mainWindow: BrowserWindow) {
-    const previewSession = session.fromPartition(HTML_ARTIFACT_PREVIEW_PARTITION)
-    const agentBrowserSession = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
-    const agentDevSession = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentDevPreview))
-    const agentArtifactSession = session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentHtmlArtifact))
+    const previewSession = getProfilePartitionSession(HTML_ARTIFACT_PREVIEW_PARTITION)
+    const agentBrowserSession = getProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser))
+    const agentDevSession = getProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.AgentDevPreview))
+    const agentArtifactSession = getProfilePartitionSession(
+      getWebviewPartition(WebviewSecurityProfile.AgentHtmlArtifact)
+    )
 
-    mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    getWindowRenderer(mainWindow)?.on('will-attach-webview', (event, webPreferences, params) => {
       const securityProfile = getWebviewSecurityProfile(params.partition ?? '')
       // Mini app partitions carry their own gate (installMiniAppWebviewHost) and the
       // shared `persist:webview` lockdown lives in WebviewService.attachWebviewPreload.
@@ -475,6 +480,8 @@ export class MainWindowService extends BaseService {
         return
       }
 
+      const scopedSession = getScopedProfilePartitionSession(params.partition)
+      if (scopedSession) webPreferences.session = scopedSession
       if (securityProfile === WebviewSecurityProfile.HtmlArtifactPreview) {
         delete webPreferences.preload
       } else {
@@ -490,7 +497,7 @@ export class MainWindowService extends BaseService {
       if (securityProfile === WebviewSecurityProfile.AgentBrowser) webPreferences.enableBlinkFeatures = 'WebMCP'
     })
 
-    mainWindow.webContents.on('did-attach-webview', (_, webContents) => {
+    getWindowRenderer(mainWindow)?.on('did-attach-webview', (_, webContents) => {
       if (
         webContents.session === agentBrowserSession ||
         webContents.session === agentDevSession ||
@@ -537,7 +544,7 @@ export class MainWindowService extends BaseService {
 
     mainWindow.once('ready-to-show', () => {
       const preferenceService = application.get('PreferenceService')
-      mainWindow.webContents.setZoomFactor(preferenceService.get('app.zoom_factor'))
+      getWindowRenderer(mainWindow)?.setZoomFactor(preferenceService.get('app.zoom_factor'))
 
       // showMode is 'manual' for the main window — first show is owned here.
       // Launch-to-tray suppresses only the process's initial window (armed in
@@ -556,11 +563,11 @@ export class MainWindowService extends BaseService {
     // user-configured zoom factor on every resize / restore so the page does not
     // visibly snap to the wrong scale.
     mainWindow.on('will-resize', () => {
-      mainWindow.webContents.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
+      getWindowRenderer(mainWindow)?.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
     })
 
     mainWindow.on('restore', () => {
-      mainWindow.webContents.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
+      getWindowRenderer(mainWindow)?.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
     })
 
     // Windows: opacity is zeroed by minimize-to-tray; restore on show/restore for taskbar/Alt-Tab paths bypassing showMainWindow.
@@ -579,7 +586,7 @@ export class MainWindowService extends BaseService {
     // can cause UI flicker but is the only available signal).
     if (isLinux) {
       mainWindow.on('resize', () => {
-        mainWindow.webContents.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
+        getWindowRenderer(mainWindow)?.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
       })
     }
   }
@@ -639,11 +646,11 @@ export class MainWindowService extends BaseService {
   private setupWebContentsHandlers(mainWindow: BrowserWindow) {
     // Fix for Electron bug where zoom resets during in-page navigation (route changes)
     // This complements the resize-based workaround by catching navigation events
-    mainWindow.webContents.on('did-navigate-in-page', () => {
-      mainWindow.webContents.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
+    getWindowRenderer(mainWindow)?.on('did-navigate-in-page', () => {
+      getWindowRenderer(mainWindow)?.setZoomFactor(application.get('PreferenceService').get('app.zoom_factor'))
     })
 
-    mainWindow.webContents.on('will-navigate', (event, url) => {
+    getWindowRenderer(mainWindow)?.on('will-navigate', (event, url) => {
       // In-app navigation (dev-server origin, or a packaged page under the app root).
       if (isAppRendererUrl(url)) {
         return
@@ -657,7 +664,7 @@ export class MainWindowService extends BaseService {
       }
     })
 
-    mainWindow.webContents.setWindowOpenHandler((details) => {
+    getWindowRenderer(mainWindow)?.setWindowOpenHandler((details) => {
       const { url } = details
 
       const oauthProviderUrls = [
@@ -677,7 +684,10 @@ export class MainWindowService extends BaseService {
           action: 'allow',
           overrideBrowserWindowOptions: {
             webPreferences: {
-              partition: getWebviewPartition(WebviewSecurityProfile.MiniApp)
+              partition: getWebviewPartition(WebviewSecurityProfile.MiniApp),
+              ...(getScopedProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.MiniApp)) && {
+                session: getScopedProfilePartitionSession(getWebviewPartition(WebviewSecurityProfile.MiniApp))
+              })
             }
           }
         }
@@ -896,7 +906,7 @@ export class MainWindowService extends BaseService {
         // Deliberately no Dock-visibility side effects: quoting into a detached
         // window must not undo the user's close-to-tray choice (macOS keeps the
         // Dock icon hidden while Main stays hidden; the tray still shows the app).
-        sourceWindow.webContents.send(IpcChannel.App_QuoteToMain, text)
+        getWindowRenderer(sourceWindow)?.send(IpcChannel.App_QuoteToMain, text)
         return
       }
 
@@ -909,7 +919,7 @@ export class MainWindowService extends BaseService {
           // gap (e.g. user quits via tray), and sending to destroyed webContents
           // would throw outside the enclosing try/catch.
           if (!mainWindow.isDestroyed()) {
-            mainWindow.webContents.send(IpcChannel.App_QuoteToMain, text)
+            getWindowRenderer(mainWindow)?.send(IpcChannel.App_QuoteToMain, text)
           }
         }, 100)
       }

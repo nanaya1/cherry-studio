@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-
-import { useQuickPanel } from '@renderer/components/QuickPanel'
 import { MockUseCacheUtils } from '@test-mocks/renderer/useCache'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { type ReactNode, useEffect } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { useQuickPanel } from '@renderer/components/QuickPanel'
 import { MIN_WINDOW_HEIGHT, SECOND_MIN_WINDOW_WIDTH } from '@shared/utils/window'
 
 const mocks = vi.hoisted(() => ({
@@ -459,7 +458,7 @@ describe('AppShell', () => {
 
     expect(trafficLightDragRegion.parentElement).toBe(root)
     expect(trafficLightDragRegion).toHaveClass('absolute', 'top-0', 'left-0')
-    expect(trafficLightDragRegion).toHaveClass('w-[env(titlebar-area-x)]')
+    expect(trafficLightDragRegion).toHaveClass('w-[var(--macos-traffic-light-inset)]')
     expect(leftColumn.parentElement).toBe(root)
     expect(leftColumn).not.toHaveClass('min-w-[88px]')
     expect(contentColumn.parentElement).toBe(root)
@@ -507,7 +506,7 @@ describe('AppShell', () => {
     const contentColumn = tabBar.parentElement
 
     expect(screen.queryByTestId('sidebar')).toBeNull()
-    expect(actions).toHaveClass('ml-[env(titlebar-area-x)]', '[-webkit-app-region:no-drag]')
+    expect(actions).toHaveClass('ml-[var(--macos-traffic-light-inset)]', '[-webkit-app-region:no-drag]')
     expect(tabBar).toContainElement(actions)
     expect(contentColumn).toContainElement(tabBar)
     expect(contentColumn).toContainElement(tabRouter)

@@ -75,7 +75,7 @@ async function exposeAiStreamAdmission<T>(op: () => Promise<T>): Promise<T> {
  */
 function senderWebContents(senderId: WindowId | null): Electron.WebContents | undefined {
   if (senderId == null) return undefined
-  return application.get('WindowManager').getWindow(senderId)?.webContents
+  return application.get('WindowManager').getWindowContents(senderId)
 }
 
 /**

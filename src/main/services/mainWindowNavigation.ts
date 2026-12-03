@@ -1,4 +1,5 @@
 import { application } from '@application'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { WindowType } from '@main/core/window/types'
 import type { Tab } from '@shared/data/cache/cacheValueTypes'
 import type { SettingsPath } from '@shared/data/types/settingsPath'
@@ -96,9 +97,9 @@ function flushPendingTabAttaches(): void {
  */
 function isTabDeliveryReady(windowId: string): boolean {
   if (!isMainRendererReadyForTabAttach) return false
-  const win = application.get('WindowManager').getWindow(windowId)
-  if (!win || win.isDestroyed()) return false
-  if (win.webContents.isLoadingMainFrame() || win.webContents.isCrashed()) {
+  const window = application.get('WindowManager').getWindow(windowId)
+  const contents = window && !window.isDestroyed() ? getWindowRenderer(window) : undefined
+  if (!contents || contents.isLoadingMainFrame() || contents.isCrashed()) {
     isMainRendererReadyForTabAttach = false
     return false
   }

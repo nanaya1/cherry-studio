@@ -1,12 +1,22 @@
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 
 import { application } from '@application'
+import { loggerService } from '@logger'
+import { isMac } from '@main/core/platform'
 import { adoptLegacyProfile } from '@main/core/preboot/profileIsolationRuntime'
 import { deferWindowReveal } from '@main/core/preboot/singleInstance'
+import {
+  getWindowRenderer,
+  MainWindowContent,
+  retainMainWindow,
+  takeRetainedMainWindow
+} from '@main/core/window/MainWindowContent'
+import { WindowType } from '@main/core/window/types'
+import { mergeWindowOptions } from '@main/core/window/windowRegistry'
 // import { ORG_SERVER_BASE_URL } from '@main/enterprise/OrgApiClient'
 import { ORG_AUTH_MODE, ORG_SERVER_BASE_URL } from '@main/enterprise/OrgApiClient'
 import { OrgAuthManager } from '@main/enterprise/OrgAuthManager'
@@ -26,16 +36,14 @@ import { ProfileInstallation } from './ProfileInstallation'
 import { createProfilePaths, validateExistingProfilePath } from './ProfilePaths'
 import type { ProfileLaunchContext } from './ProfilePrebootCoordinator'
 import { ProfileRegistry } from './ProfileRegistry'
-import {
-  getProfileLaunchContext,
-  getLastBusinessIdentityDigest,
-  shouldActivateInProcess
-} from './ProfileRuntimeContext'
+import { getProfileLaunchContext } from './ProfileRuntimeContext'
 import { ProfileSessionService } from './ProfileSessionService'
 import { ProfileSwitchCoordinator, showProfileRecoveryChoice } from './ProfileSwitchCoordinator'
 import { ProfileSwitchJournal } from './ProfileSwitchJournal'
 // import { profileSwitchFence } from './SwitchFence'
 import { SwitchFence } from './SwitchFence'
+
+const logger = loggerService.withContext('ProfileBootstrapWindow')
 
 const PASSWORD_LOGIN = 'profile-bootstrap:password-login'
 const ENTERPRISE_LOGIN = 'profile-bootstrap:enterprise-login'
@@ -44,6 +52,7 @@ const profileBootstrapWindows = new Set<BrowserWindow>()
 let activeBootstrap:
   | {
       window: BrowserWindow
+      contents: WebContents
       contextKey: string
       ready: boolean
       superseded: boolean
@@ -61,7 +70,7 @@ export interface ProfileBootstrapWindowOptions {
   }
   */
 }
-const handlerOwners = new Map<string, BrowserWindow>()
+const handlerOwners = new Map<string, WebContents>()
 
 function registerBootstrapHandler(
   channel: string,
@@ -69,20 +78,22 @@ function registerBootstrapHandler(
   handler: Parameters<typeof ipcMain.handle>[1]
 ): void {
   ipcMain.removeHandler(channel)
-  handlerOwners.set(channel, window)
+  const contents = getWindowRenderer(window)!
+  handlerOwners.set(channel, contents)
   ipcMain.handle(channel, (event, ...args) => {
     if (
-      activeBootstrap?.window !== window ||
+      activeBootstrap?.contents !== contents ||
       window.isDestroyed() ||
-      event.sender !== window.webContents ||
-      event.senderFrame !== window.webContents.mainFrame
+      contents.isDestroyed() ||
+      event.sender !== contents ||
+      event.senderFrame !== contents.mainFrame
     ) {
       throw new Error('Untrusted authentication sender')
     }
     return handler(event, ...args)
   })
-  window.once('closed', () => {
-    if (handlerOwners.get(channel) !== window) return
+  contents.once('destroyed', () => {
+    if (handlerOwners.get(channel) !== contents) return
     ipcMain.removeHandler(channel)
     handlerOwners.delete(channel)
   })
@@ -230,27 +241,40 @@ export function createProfileBootstrapWindow(
   const isLogin = context.mode === 'signed-out'
   // const isBusinessStartup = context.mode === 'business'
   const isBusinessStartup = false
-  const window = new BrowserWindow({
-    // 原恢复窗口尺寸保留，登录页使用服务端双栏布局。
-    width: isLogin ? 1100 : isBusinessStartup ? 620 : 520,
-    height: isLogin ? 760 : isBusinessStartup ? 460 : 360,
-    minWidth: isLogin ? 480 : isBusinessStartup ? 620 : 520,
-    minHeight: isLogin ? 640 : isBusinessStartup ? 460 : 360,
-    resizable: isLogin,
-    // show: !isBusinessStartup,
-    show: false, // MEA:profile-online-login 认证窗口也必须等待首帧。
-    // title: 'MEACowork Profile',
-    title: 'MEA Cowork 企业版',
-    webPreferences: {
-      preload: path.join(__dirname, '../preload/profileBootstrap.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      // MEA:profile-online-login Recovery UI must not reuse the candidate business session.
-      partition: 'profile-bootstrap'
-    }
-  })
-  const state = { window, contextKey, ready: false, superseded: false, onReady: new Set<() => void>() }
+  const retained = isLogin ? takeRetainedMainWindow() : undefined
+  const loginPreferences = {
+    preload: path.join(__dirname, '../preload/profileBootstrap.js'),
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true,
+    partition: 'profile-bootstrap'
+  }
+  const macMainWindow = isLogin && isMac ? mergeWindowOptions(WindowType.Main) : undefined
+  const window =
+    retained ??
+    new BrowserWindow({
+      // 原恢复窗口尺寸保留，登录页使用服务端双栏布局。
+      width: isLogin ? 1100 : isBusinessStartup ? 620 : 520,
+      height: isLogin ? 760 : isBusinessStartup ? 460 : 360,
+      minWidth: isLogin ? 480 : isBusinessStartup ? 620 : 520,
+      minHeight: isLogin ? 640 : isBusinessStartup ? 460 : 360,
+      resizable: isLogin,
+      // The retained macOS shell must let the business view occupy the title-bar area.
+      ...(macMainWindow && {
+        titleBarStyle: macMainWindow.titleBarStyle,
+        titleBarOverlay: macMainWindow.titleBarOverlay,
+        trafficLightPosition: macMainWindow.trafficLightPosition
+      }),
+      // show: !isBusinessStartup,
+      show: false, // MEA:profile-online-login 认证窗口也必须等待首帧。
+      // title: 'MEACowork Profile',
+      title: 'MEA Cowork 企业版',
+      webPreferences: isLogin ? { sandbox: true, partition: 'profile-window-shell' } : loginPreferences
+    })
+  if (retained) window.setMinimumSize(480, 640)
+  const loginContent = isLogin ? new MainWindowContent(window) : undefined
+  const contents = loginContent?.create(loginPreferences) ?? window.webContents
+  const state = { window, contents, contextKey, ready: false, superseded: false, onReady: new Set<() => void>() }
   if (options.onReady) state.onReady.add(options.onReady)
   activeBootstrap = state
   profileBootstrapWindows.add(window)
@@ -260,8 +284,9 @@ export function createProfileBootstrapWindow(
   })
   const allowWindowReveal = deferWindowReveal(window)
   let loadFailed = false
-  window.once('ready-to-show', () => {
+  const showWhenReady = () => {
     if (activeBootstrap !== state || loadFailed || window.isDestroyed()) return
+    if (loginContent && !loginContent.show(contents)) return
     state.ready = true
     allowWindowReveal()
     window.show()
@@ -270,7 +295,9 @@ export function createProfileBootstrapWindow(
       callback()
     }
     state.onReady.clear()
-  })
+  }
+  if (loginContent) contents.once('did-finish-load', showWhenReady)
+  else window.once('ready-to-show', showWhenReady)
   const closeOnLoadFailure = () => {
     if (loadFailed || activeBootstrap !== state || window.isDestroyed()) return
     loadFailed = true
@@ -289,7 +316,7 @@ export function createProfileBootstrapWindow(
     showProfileRecoveryChoice(application, 'bootstrap-load', true)
     window.close()
   }
-  window.webContents.on('did-fail-load', (_event, _code, _description, _url, isMainFrame) => {
+  contents.on('did-fail-load', (_event, _code, _description, _url, isMainFrame) => {
     if (isMainFrame) closeOnLoadFailure()
   })
   const load = (promise: Promise<void>) => {
@@ -338,20 +365,20 @@ export function createProfileBootstrapWindow(
     const sso = ORG_AUTH_MODE === 'management-oauth' || ORG_AUTH_MODE === 'official-direct'
     if (process.env['ELECTRON_RENDERER_URL']) {
       /*
-      void window.loadURL(
+      void contents.loadURL(
         `${process.env['ELECTRON_RENDERER_URL']}/windows/profileBootstrap/index.html${sso ? '?sso=1' : ''}`
       )
       */
       load(
-        window.loadURL(
+        contents.loadURL(
           `${process.env['ELECTRON_RENDERER_URL']}/windows/profileBootstrap/index.html${sso ? '?sso=1' : ''}`
         )
       )
     } else {
       const loginPath = path.join(__dirname, '../renderer/windows/profileBootstrap/index.html')
-      // if (sso) void window.loadFile(loginPath, { query: { sso: '1' } })
-      // else void window.loadFile(loginPath)
-      load(sso ? window.loadFile(loginPath, { query: { sso: '1' } }) : window.loadFile(loginPath))
+      // if (sso) void contents.loadFile(loginPath, { query: { sso: '1' } })
+      // else void contents.loadFile(loginPath)
+      load(sso ? contents.loadFile(loginPath, { query: { sso: '1' } }) : contents.loadFile(loginPath))
     }
     // Cancel login (window closed before any business started) exits the app; a
     // completed same-process activation flips the launch context to 'business'
@@ -492,26 +519,29 @@ function registerSignedOutHandlers(context: ProfileLaunchContext, window: Browse
       // 业务 fence 在登出后保持关闭；登录窗口拥有独立的切换周期。
       fence: loginFence,
       application,
-      // Same-process activation is reserved for the last business identity.
-      // First login and different accounts fall through to a clean relaunch.
+      // MEA:enterprise-persistent-window Preserve the shell and replace the signed-out renderer.
       activateAuthenticated: async (record) => {
-        if (!shouldActivateInProcess(record, getLastBusinessIdentityDigest())) return false
+        const current = activeBootstrap
+        if (!current || current.window !== window || window.isDestroyed()) return false
+        current.superseded = true
+        activeBootstrap = undefined
+        profileBootstrapWindows.delete(window)
+        logger.debug('Retaining login window for business activation', { windowId: window.id })
+        retainMainWindow(window)
+        logger.debug('Login renderer detached', { windowId: window.id })
         const { buildBusinessLaunchContext, startBusinessRuntime } = await import('./businessStartup')
         const businessContext = buildBusinessLaunchContext(context.dataRoot, record)
         await startBusinessRuntime(businessContext, { rebuildRuntime: true, onVerifyFailure: 'throw' })
-        if (!window.isDestroyed()) window.close()
         return true
       }
     }),
     operationId: uuidv4
   })
+  const loginContents = getWindowRenderer(window)!
   const passwordLogin = ORG_SERVER_BASE_URL ? createPasswordProfileLogin(session) : undefined
   // ipcMain.removeHandler(PASSWORD_LOGIN)
   // ipcMain.handle(PASSWORD_LOGIN, async (event, input: unknown) => {
-  registerBootstrapHandler(PASSWORD_LOGIN, window, async (event, input: unknown) => {
-    if (event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
-      throw new Error('Untrusted authentication sender')
-    }
+  registerBootstrapHandler(PASSWORD_LOGIN, window, async (_event, input: unknown) => {
     if (!passwordLogin) throw new Error('Management server is not configured')
     if (
       !input ||
@@ -541,7 +571,7 @@ function registerSignedOutHandlers(context: ProfileLaunchContext, window: Browse
     fence: loginFence
   })
   const handleAuthError = (error: unknown) => {
-    if (!window.isDestroyed()) window.webContents.send('profile-bootstrap:auth-error', String(error))
+    if (!loginContents.isDestroyed()) loginContents.send('profile-bootstrap:auth-error', String(error))
   }
   const handleAuthUrl = (value: string) => {
     let url: URL
@@ -551,7 +581,7 @@ function registerSignedOutHandlers(context: ProfileLaunchContext, window: Browse
       return
     }
     // MEA:profile-online-login 旧窗口迟到关闭期间不能消费新登录的回调。
-    if (activeBootstrap?.window !== window || window.isDestroyed()) return
+    if (activeBootstrap?.contents !== loginContents || window.isDestroyed()) return
     if (url.protocol !== 'meacowork:' || url.hostname.toLowerCase() !== 'auth') return
     void auth.handleAuthCallback(url).catch(handleAuthError)
   }
@@ -565,7 +595,7 @@ function registerSignedOutHandlers(context: ProfileLaunchContext, window: Browse
   }
   app.on('open-url', openUrlHandler)
   app.on('second-instance', secondInstanceHandler)
-  window.once('closed', () => {
+  loginContents.once('destroyed', () => {
     app.removeListener('open-url', openUrlHandler)
     app.removeListener('second-instance', secondInstanceHandler)
     // ipcMain.removeHandler(ENTERPRISE_LOGIN)

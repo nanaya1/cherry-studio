@@ -1,11 +1,13 @@
 import { existsSync, promises as fs } from 'fs'
 
-import { app, dialog, session, webContents } from 'electron'
+import { app, dialog, webContents } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { getAppLanguage, t } from '@main/i18n'
+import { getProfilePartitionSession } from '@main/services/profileSession'
 import type { WindowId } from '@shared/ipc/types'
 import type { WebviewAnnotation, WebviewAnnotationTarget } from '@shared/types/webviewAnnotation'
 import { getWebviewPartition, WebviewSecurityProfile } from '@shared/utils/webviewSecurity'
@@ -26,7 +28,7 @@ const ANNOTATION_PARTITIONS = [
 ] as const
 
 const isAnnotationCapableSession = (guestSession: Electron.Session) =>
-  ANNOTATION_PARTITIONS.some((partition) => guestSession === session.fromPartition(partition))
+  ANNOTATION_PARTITIONS.some((partition) => guestSession === getProfilePartitionSession(partition))
 
 interface ExportAnnotationsInput {
   webviewId: number
@@ -91,7 +93,7 @@ export class WebviewService extends BaseService {
    * Removes CherryStudio and Electron from the useragent.
    */
   private initSessionUserAgent() {
-    const wvSession = session.fromPartition(WEBVIEW_PARTITION)
+    const wvSession = getProfilePartitionSession(WEBVIEW_PARTITION)
     const originUA = wvSession.getUserAgent()
     const newUA = originUA.replace(/CherryStudio\/\S+\s/, '').replace(/Electron\/\S+\s/, '')
 
@@ -183,7 +185,7 @@ export class WebviewService extends BaseService {
 
     const hostWindow = senderId ? application.get('WindowManager').getWindow(senderId) : undefined
 
-    if (!hostWindow || guest.getType?.() !== 'webview' || guest.hostWebContents !== hostWindow.webContents) {
+    if (!hostWindow || guest.getType?.() !== 'webview' || guest.hostWebContents !== getWindowRenderer(hostWindow)) {
       throw new Error('The caller does not own this webview')
     }
 
@@ -199,7 +201,7 @@ export class WebviewService extends BaseService {
   private findOwnedSiteWebview(webviewId: number, senderId: WindowId | null): Electron.WebContents | null {
     const guest = this.findOwnedGuest(webviewId, senderId)
     if (!guest) return null
-    if (guest.session !== session.fromPartition(WEBVIEW_PARTITION)) {
+    if (guest.session !== getProfilePartitionSession(WEBVIEW_PARTITION)) {
       throw new Error('The caller does not own this webview')
     }
     return guest

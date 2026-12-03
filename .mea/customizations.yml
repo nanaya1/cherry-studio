@@ -376,6 +376,26 @@ customizations:
       - src/renderer/pages/knowledge/hooks/__tests__/useOrgKnowledgeResource.test.ts
       - src/renderer/pages/knowledge/utils/__tests__/sharing.test.ts
 
+  - id: enterprise-persistent-window
+    title: Preserve the enterprise window across account transitions
+    owner: main
+    behavior: Reuse the native window and process across signed-out and business views. Scope Chromium sessions to the existing Profile and retain the enterprise recovery path.
+    markers:
+      - MEA:enterprise-persistent-window
+    touchpoints:
+      - src/main/core/application/Application.ts
+      - src/main/core/profiles/ProfileBootstrapWindow.ts
+      - src/main/core/profiles/businessStartup.ts
+      - src/main/core/window/MainWindowContent.ts
+      - src/main/core/window/WindowManager.ts
+      - src/main/enterprise/EnterprisePlugin.ts
+      - src/main/services/MainWindowService.ts
+      - src/main/services/profileSession.ts
+    tests:
+      - src/main/core/profiles/__tests__/ProfileBootstrapWindow.test.ts
+      - src/main/core/profiles/__tests__/ProfileSwitchCoordinator.test.ts
+      - src/main/core/window/__tests__/WindowManager.test.ts
+
   - id: profile-online-login
     title: Require online management identity before profile business startup
     owner: main

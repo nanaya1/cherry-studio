@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { application } from '@application'
+import { isMac } from '@main/core/platform'
 
 import { setProfileLaunchContext } from '../ProfileRuntimeContext'
 
@@ -33,8 +34,36 @@ const {
 
 vi.mock('electron', () => ({
   app: { getLocale: () => 'zh-CN', on: appOnMock, removeListener: vi.fn() },
+  WebContentsView: class {
+    readonly webContents = {
+      mainFrame: {},
+      once: vi.fn(),
+      on: vi.fn(),
+      loadFile: loadFileMock,
+      loadURL: vi.fn(() => Promise.resolve()),
+      isDestroyed: vi.fn(() => false),
+      close: () => {
+        for (const [, listener] of this.webContents.once.mock.calls.filter(([event]) => event === 'destroyed')) {
+          listener()
+        }
+      }
+    }
+    constructor(readonly options: unknown) {}
+    setVisible = vi.fn()
+    setBounds = vi.fn()
+  },
   BrowserWindow: class {
-    webContents = { mainFrame: {}, once: vi.fn(), on: vi.fn() }
+    webContents: object = { mainFrame: {}, once: vi.fn(), on: vi.fn() }
+    contentView = {
+      addChildView: (view: { options: unknown; webContents: object }) => {
+        this.webContents = view.webContents
+        this.rendererOptions = view.options
+      },
+      removeChildView: vi.fn()
+    }
+    rendererOptions: unknown
+    getContentBounds = () => ({ width: 1100, height: 760 })
+    isFocused = () => false
     webPreferences: unknown = undefined
     constructor(opts: unknown) {
       this.webPreferences = opts
@@ -187,6 +216,14 @@ const loginContext = {
 }
 
 function emitWindow(window: any, event: string, ...args: unknown[]) {
+  if (event === 'ready-to-show' && window.rendererOptions) {
+    for (const [, listener] of window.webContents.once.mock.calls.filter(
+      ([name]: [string]) => name === 'did-finish-load'
+    )) {
+      listener(...args)
+    }
+    return
+  }
   for (const [, listener] of window.once.mock.calls.filter(([name]: [string]) => name === event)) listener(...args)
 }
 
@@ -441,8 +478,19 @@ describe('createProfileBootstrapWindow', () => {
     expect(window.webPreferences).toMatchObject({
       width: 1100,
       height: 760,
+      webPreferences: { partition: 'profile-window-shell', sandbox: true }
+    })
+    expect(window.rendererOptions).toMatchObject({
       webPreferences: { partition: 'profile-bootstrap', contextIsolation: true, nodeIntegration: false, sandbox: true }
     })
+    if (isMac) {
+      expect(window.webPreferences).toMatchObject({
+        titleBarStyle: 'hidden',
+        titleBarOverlay: { height: 42 },
+        trafficLightPosition: { x: 13, y: 16 }
+      })
+    }
+
     expect(ipcMainHandleMock).not.toHaveBeenCalledWith('profile-bootstrap:enter-local', expect.any(Function))
   })
 

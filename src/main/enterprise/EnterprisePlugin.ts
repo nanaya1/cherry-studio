@@ -12,10 +12,8 @@ import {
   confirmProfileClaim,
   createProfileBootstrapWindow,
   createProfilePaths,
-  getLastBusinessIdentityDigest,
   getProfileLaunchContext,
   setProfileLaunchContext,
-  shouldActivateInProcess,
   ProfileActivePointer,
   ProfileClaimService,
   ProfileInstallation,
@@ -106,10 +104,8 @@ export class EnterprisePlugin extends BaseService {
           activePointer,
           fence: profileSwitchFence,
           application,
-          // Reuse the current Electron process when the authenticated identity is
-          // already the process identity; different identities keep the relaunch fallback.
+          // MEA:enterprise-persistent-window The coordinator already completed profile teardown.
           activateAuthenticated: async (record) => {
-            if (!shouldActivateInProcess(record, getLastBusinessIdentityDigest())) return false
             const { buildBusinessLaunchContext, startBusinessRuntime } = await loadBusinessStartup()
             await startBusinessRuntime(buildBusinessLaunchContext(context.dataRoot, record), {
               rebuildRuntime: true,
