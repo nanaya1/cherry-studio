@@ -6,7 +6,6 @@ import {
   CloudCog,
   Keyboard,
   Crop,
-  Database,
   FileBox,
   FileCode,
   Globe,
@@ -23,6 +22,7 @@ import {
   Settings2,
   Terminal,
   TextCursorInput,
+  TextSearch,
   ToolCase,
   UserRoundCog,
   Zap
@@ -82,11 +82,11 @@ export const settingsMenu: readonly SettingsMenuEntry[] = [
     icon: createElement(FileBox)
   },
   { route: '/settings/api-gateway', titleKey: 'apiGateway.title', icon: createElement(GatewayIcon) },
-  // MEA：远端服务从「工具」分组提升为设置侧栏顶部无分组入口（改名「远端服务」）。
+  // MEA：远端知识从「工具」分组提升为设置侧栏顶部无分组入口（改名「远端知识」）。
   {
     route: '/settings/remote-knowledge',
     titleKey: 'settings.remoteKnowledge.title',
-    icon: createElement(Database)
+    icon: createElement(TextSearch)
   },
   {
     route: '/settings/mcp',

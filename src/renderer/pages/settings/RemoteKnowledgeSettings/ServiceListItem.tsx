@@ -1,4 +1,4 @@
-import { Database, Pencil, Trash2 } from 'lucide-react'
+import { Pencil, TextSearch, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge, Button, Switch, Tooltip } from '@cherrystudio/ui'
@@ -18,7 +18,7 @@ export function ServiceListItem({ service, busy, onEdit, onDelete, onToggle }: S
   return (
     <div className="flex min-h-16 items-center gap-3 border-b border-border-subtle px-1 py-3 last:border-b-0">
       <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border bg-background">
-        <Database className="size-4 text-muted-foreground" />
+        <TextSearch className="size-4 text-muted-foreground" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">

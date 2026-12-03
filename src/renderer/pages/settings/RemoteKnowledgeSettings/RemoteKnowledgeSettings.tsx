@@ -1,4 +1,4 @@
-import { Database, Plus } from 'lucide-react'
+import { Plus, TextSearch } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -61,7 +61,7 @@ export function RemoteKnowledgeSettings() {
           <div className="flex items-start justify-between gap-4 pb-1">
             <div className="min-w-0">
               <SettingTitle className="justify-start gap-2">
-                <Database className="size-4" />
+                <TextSearch className="size-4" />
                 {t('settings.remoteKnowledge.title')}
               </SettingTitle>
               <p className="mt-1.5 mb-0 text-xs text-muted-foreground">{t('settings.remoteKnowledge.description')}</p>
