@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import type { WebContents } from 'electron'
 
 import { isDev, isWin } from '@main/core/platform'
 
@@ -6,10 +6,10 @@ import { isDev, isWin } from '@main/core/platform'
 const WINDOWS_11_22H2_BUILD = 22621
 
 //see: https://github.com/electron/electron/issues/42055#issuecomment-2449365647
-export const replaceDevtoolsFont = (browserWindow: BrowserWindow) => {
+export const replaceDevtoolsFont = (contents: WebContents) => {
   //only for windows and dev, don't do this in production to avoid performance issues
   if (isWin && isDev) {
-    browserWindow.webContents.on('devtools-opened', () => {
+    contents.on('devtools-opened', () => {
       const css = `
         :root {
             --sys-color-base: var(--ref-palette-neutral100);
@@ -28,7 +28,7 @@ export const replaceDevtoolsFont = (browserWindow: BrowserWindow) => {
             --default-font-family: system-ui, sans-serif;
         }
     `
-      void browserWindow.webContents.devToolsWebContents?.executeJavaScript(`
+      void contents.devToolsWebContents?.executeJavaScript(`
         const overriddenStyle = document.createElement('style');
         overriddenStyle.innerHTML = '${css.replaceAll('\n', ' ')}';
         document.body.append(overriddenStyle);

@@ -6,6 +6,7 @@ import { application } from '@application'
 import { loggerService } from '@logger'
 import { type Disposable, Emitter } from '@main/core/lifecycle'
 import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import type { InputFor, WindowId } from '@shared/ipc/types'
 import { normalizeBrowserUrl } from '@shared/utils/browserUrl'
@@ -48,6 +49,7 @@ export class BrowserGuestRegistry implements Disposable {
   attach(sessionId: string, webviewId: number, senderId: WindowId | null, pageId = sessionId): { tabId: string } {
     const ownerId = this.getOwner(sessionId)
     const window = senderId ? application.get('WindowManager').getWindow(senderId) : undefined
+    const host = getWindowRenderer(window)
     const guest = webContents.fromId(webviewId)
     const profiles = [
       WebviewSecurityProfile.AgentBrowser,
@@ -58,10 +60,11 @@ export class BrowserGuestRegistry implements Disposable {
       !ownerId ||
       !senderId ||
       !window ||
+      !host ||
       !guest ||
       guest.isDestroyed() ||
       guest.getType() !== 'webview' ||
-      guest.hostWebContents !== window.webContents ||
+      guest.hostWebContents !== host ||
       !profiles.some((profile) => guest.session === getDataSpaceSession(getWebviewPartition(profile)))
     ) {
       throw new BrowserSessionError('not_allowed')
@@ -88,7 +91,7 @@ export class BrowserGuestRegistry implements Disposable {
         }
       },
       () => !window.isDestroyed() && window.isFocused() && !window.isMinimized(),
-      () => guest.getZoomFactor() / window.webContents.getZoomFactor()
+      () => guest.getZoomFactor() / host.getZoomFactor()
     )
     const hideCursor = () => cursor.hide()
     const invalidateCursor = () => cursor.hide(new BrowserSessionError('stale_ref'))

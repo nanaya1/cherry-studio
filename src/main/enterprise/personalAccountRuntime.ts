@@ -260,7 +260,14 @@ export async function changePersonalAccount(
       modelSyncStatus = 'not_synced'
       application.get('MainWindowService').showMainWindow()
       if (result === 'recovered') {
-        dialog.showErrorBox(switchTitle, recoveredMessage)
+        // dialog.showErrorBox(switchTitle, recoveredMessage)
+        // MEA:personal-profile-startup Show recovery feedback after the retained window displays its renderer.
+        const window = await application.get('WindowManager').waitForMainWindowReady()
+        if (window) {
+          void dialog
+            .showMessageBox(window, { type: 'info', title: switchTitle, message: recoveredMessage, noLink: true })
+            .catch((error: unknown) => logger.warn('Could not show data-space recovery confirmation', error as Error))
+        }
       }
       void syncPersonalModelConfig().catch(() => undefined)
     }

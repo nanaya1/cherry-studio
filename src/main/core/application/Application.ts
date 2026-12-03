@@ -26,6 +26,7 @@ import {
   trackDataSpaceRequest
 } from '@main/core/security/dataSpaceSenders'
 import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
+import { destroyRetainedMainWindow } from '@main/core/window/MainWindowContent'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import type { ServiceRegistry } from './serviceRegistry'
@@ -275,6 +276,7 @@ export class Application {
    */
   public async shutdown(): Promise<void> {
     this.processShutdownRequested = true
+    destroyRetainedMainWindow()
     await this.stopRuntime(true)
   }
 
@@ -290,6 +292,7 @@ export class Application {
         logger.warn('Data space work could not be stopped')
         return { clean: false }
       }
+      await this.container.getInstance<ServiceRegistry['WindowManager']>('WindowManager')?.prepareMainWindowTransition()
       const result = await this.stopRuntime(false)
       if (result.clean) this.canActivateDataSpace = true
       return result
@@ -772,6 +775,10 @@ export class Application {
   /**
    * Whether the app is in the process of quitting
    */
+  public get isSwitchingDataSpace(): boolean {
+    return this.dataSpaceStopPending && !this.processShutdownRequested
+  }
+
   public get isQuitting(): boolean {
     return this._isQuitting
   }
