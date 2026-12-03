@@ -1,6 +1,7 @@
 import { dialog } from 'electron'
 
 import { application } from '@application'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { miniAppActivityLog } from '@main/features/miniApp/activityLog'
 import { uninstallMiniApp } from '@main/features/miniApp/install/installer'
 import {
@@ -26,7 +27,7 @@ import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
 
 function senderWebContents(senderId: WindowId | null): Electron.WebContents | undefined {
   if (senderId == null) return undefined
-  return application.get('WindowManager').getWindow(senderId)?.webContents
+  return getWindowRenderer(application.get('WindowManager').getWindow(senderId))
 }
 
 /**

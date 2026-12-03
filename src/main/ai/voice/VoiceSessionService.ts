@@ -7,6 +7,7 @@ import { loggerService } from '@logger'
 import { BaseService, DependsOn, type Disposable, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isAppRendererUrl } from '@main/core/security/validateSender'
 import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { WindowType } from '@main/core/window/types'
 import { MediaKind } from '@main/services/mediaProtocol'
 import type { LocalTranscriptionModelId, LocalSpeechModelId } from '@shared/ai/localVoice'
@@ -1383,7 +1384,9 @@ export class VoiceSessionService extends BaseService {
     const windows = application.get('WindowManager')
     const windowId = windows.getWindowIdByWebContents(webContents)
     const managed = windowId ? windows.getWindow(windowId) : undefined
-    return Boolean(managed && !managed.isDestroyed() && managed.webContents === webContents)
+    // return Boolean(managed && !managed.isDestroyed() && managed.webContents === webContents)
+    // MEA:personal-profile-startup The retained window hosts the active app renderer in a view.
+    return Boolean(managed && !managed.isDestroyed() && getWindowRenderer(managed) === webContents)
   }
 
   private canDiscoverMicrophones(

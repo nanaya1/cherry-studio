@@ -1,10 +1,12 @@
 import { application } from '@application'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { dispatchHandle } from '@main/services/file'
 import type { fileObservationRequestSchemas } from '@shared/ipc/schemas/fileObservation'
 import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
 
 function requireOwner(senderId: WindowId | null) {
-  const webContents = senderId === null ? undefined : application.get('WindowManager').getWindow(senderId)?.webContents
+  const webContents =
+    senderId === null ? undefined : getWindowRenderer(application.get('WindowManager').getWindow(senderId))
   if (senderId === null || !webContents) throw new Error('File observation requires a managed window sender')
   return { windowId: senderId, webContents }
 }

@@ -12,6 +12,7 @@ import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { DEV_PROFILE_ROOT } from '@main/core/paths/constants'
 import { isLinux, isPortable, isWin } from '@main/core/platform'
+import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { WindowType } from '@main/core/window/types'
 import { openSettingsInMainWindow } from '@main/services/mainWindowNavigation'
 import type { ProtocolMcpInstallRequest } from '@shared/data/types/mcpProtocolInstall'
@@ -53,10 +54,10 @@ export class ProtocolService extends BaseService {
     }
     this.registerDisposable(
       windowManager.onWindowCreatedByType(WindowType.Main, ({ window }) => {
-        window.webContents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+        getWindowRenderer(window)?.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
           if (isMainFrame && !isInPlace) markMainRendererNotReady()
         })
-        window.webContents.on('render-process-gone', markMainRendererNotReady)
+        getWindowRenderer(window)?.on('render-process-gone', markMainRendererNotReady)
       })
     )
     this.registerDisposable(windowManager.onWindowDestroyedByType(WindowType.Main, markMainRendererNotReady))

@@ -10,13 +10,14 @@ import { defaultServiceInstances } from '@test-mocks/main/application'
 import { MockMainDbServiceUtils } from '@test-mocks/main/DbService'
 import { mockMainLoggerService } from '@test-mocks/MainLoggerService'
 import { eq } from 'drizzle-orm'
-import { session, shell, systemPreferences } from 'electron'
+import { session, shell, systemPreferences, type WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { application } from '@application'
 import { fileEntryTable } from '@data/db/schemas/file'
 import { fileEntryService } from '@data/services/FileEntryService'
 import { BaseService } from '@main/core/lifecycle'
+import * as mainWindowContent from '@main/core/window/MainWindowContent'
 import { WindowType } from '@main/core/window/types'
 import { MediaProtocolService, MediaKind } from '@main/services/mediaProtocol'
 import {
@@ -67,7 +68,10 @@ vi.mock('@data/dataApiDataChange', () => ({ notifyDataApiDataChange: vi.fn() }))
 vi.mock('@data/db/restore/restoreJournal', () => ({ hasPendingRestore: () => false }))
 const { FileManager } = await import('@main/services/file/FileManager')
 
-const managedWindows = new Map<string, { webContents: VoiceOwner['webContents']; type: WindowType }>()
+const managedWindows = new Map<
+  string,
+  { webContents: VoiceOwner['webContents']; shellContents?: VoiceOwner['webContents']; type: WindowType }
+>()
 const powerEvents = new EventEmitter()
 const runtime = {
   broadcastToType: vi.fn(),
@@ -184,12 +188,17 @@ describe('VoiceSessionService file and admission contract', () => {
           getWindow: (id: string) => {
             const managed = managedWindows.get(id)
             return managed
-              ? { webContents: managed.webContents, isDestroyed: () => managed.webContents.isDestroyed() }
+              ? {
+                  webContents: managed.shellContents ?? managed.webContents,
+                  isDestroyed: () => managed.webContents.isDestroyed()
+                }
               : undefined
           },
           getWindowType: (id: string) => managedWindows.get(id)?.type,
           getWindowIdByWebContents: (contents: VoiceOwner['webContents']) =>
-            [...managedWindows].find(([, managed]) => managed.webContents === contents)?.[0]
+            [...managedWindows].find(
+              ([, managed]) => managed.webContents === contents || managed.shellContents === contents
+            )?.[0]
         }
       if (name === 'PowerService')
         return {
@@ -853,6 +862,33 @@ describe('VoiceSessionService file and admission contract', () => {
     expectClipboard(true)
     expect(check(a.webContents, 'deprecated-sync-clipboard-read', trustedUrl, trusted)).toBe(false)
     expect(requested(a.webContents, 'deprecated-sync-clipboard-read', trusted)).toBe(false)
+  })
+
+  it('allows clipboard writes only from the current renderer of a retained main window', () => {
+    const trustedUrl = pathToFileURL(path.join(root, 'renderer', 'index.html')).href
+    const details = { isMainFrame: true, requestingUrl: trustedUrl }
+    const shellContents = owner().webContents
+    managedWindows.get(a.windowId)!.shellContents = shellContents
+    const getWindowRenderer = mainWindowContent.getWindowRenderer
+    vi.spyOn(mainWindowContent, 'getWindowRenderer').mockImplementation((window) =>
+      window?.webContents === shellContents ? (a.webContents as WebContents) : getWindowRenderer(window)
+    )
+
+    const permission = 'clipboard-sanitized-write'
+    const checkRequest = (contents: VoiceOwner['webContents']) => {
+      let allowed: boolean | undefined
+      runtime.permissionRequest!(contents, permission, (result: boolean) => (allowed = result), details)
+      return allowed
+    }
+    expect(runtime.permissionCheck!(a.webContents, permission, trustedUrl, details)).toBe(true)
+    expect(checkRequest(a.webContents)).toBe(true)
+    expect(checkRequest(shellContents)).toBe(false)
+    expect(runtime.permissionCheck!(a.webContents, permission, trustedUrl, { ...details, isMainFrame: false })).toBe(
+      false
+    )
+
+    vi.mocked(mainWindowContent.getWindowRenderer).mockReturnValue(undefined)
+    expect(checkRequest(a.webContents)).toBe(false)
   })
 
   it('queries microphone status without prompting and opens only fixed platform settings', async () => {

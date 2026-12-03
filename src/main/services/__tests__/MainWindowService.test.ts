@@ -52,6 +52,7 @@ const {
   const windowManagerMock = {
     getWindowsByType: vi.fn<() => unknown[]>(() => []),
     getWindow: vi.fn(),
+    getWindowContents: vi.fn(),
     getWindowId: vi.fn(),
     getWindowIdByWebContents: vi.fn(),
     getWindowType: vi.fn(),
@@ -290,7 +291,7 @@ function attachCloseListener(svc: MainWindowService, win: MockBrowserWindow) {
 }
 
 function attachCrashMonitor(svc: MainWindowService, win: MockBrowserWindow) {
-  ;(svc as any).setupMainWindowMonitor(win)
+  ;(svc as any).setupMainWindowMonitor(win, win.webContents)
 }
 
 function getCrashListener(win: MockBrowserWindow): (event: unknown, details: unknown) => void {
@@ -329,6 +330,7 @@ describe('MainWindowService', () => {
     windowManagerMock.getWindowIdByWebContents.mockReset()
     windowManagerMock.getWindowType.mockReset()
     windowManagerMock.getWindow.mockReset()
+    windowManagerMock.getWindowContents.mockReset()
     windowManagerMock.open.mockClear()
     windowManagerMock.pushInitDataToType.mockClear()
     loggerMock.error.mockReset()
@@ -440,6 +442,7 @@ describe('MainWindowService', () => {
     windowManagerMock.getWindowId.mockReturnValue('main-ready-test')
     windowManagerMock.getWindowType.mockReturnValue(WindowType.Main)
     windowManagerMock.getWindow.mockReturnValue(win)
+    windowManagerMock.getWindowContents.mockReturnValue(win.webContents)
     const ipc = createMockApplication().get('IpcApiService') as { send: ReturnType<typeof vi.fn> }
     const emit = (event: string, ...args: unknown[]) => {
       for (const [name, listener] of win.webContents.on.mock.calls) if (name === event) listener(...args)
@@ -521,7 +524,7 @@ describe('MainWindowService', () => {
     })
     it('never treats an application query containing a legacy file URL as a local file', async () => {
       vi.mocked(dialog.showMessageBox).mockResolvedValue({ response: 0, checkboxChecked: false })
-      ;(svc as any).setupWebContentsHandlers(win)
+      ;(svc as any).setupWebContentsHandlers(win.webContents)
       const popup = win.webContents.setWindowOpenHandler.mock.calls.at(-1)![0]
       const getPath = applicationMock.getPath
       getPath.mockClear()
@@ -584,7 +587,7 @@ describe('MainWindowService', () => {
     it('leaves main-window OAuth handling to its specialized policy', async () => {
       await (svc as any).onInit()
       const created = windowManagerMock.onWindowCreated.mock.calls[0][0]
-      ;(svc as any).setupWebContentsHandlers(win)
+      ;(svc as any).setupWebContentsHandlers(win.webContents)
       created({ type: WindowType.Main, window: win })
       const popup = win.webContents.setWindowOpenHandler.mock.calls.at(-1)![0]
       expect(popup({ url: 'https://console.inferera.com/token?state=test' })).toMatchObject({ action: 'allow' })
@@ -595,7 +598,7 @@ describe('MainWindowService', () => {
       prefValues['app.browser.open_links_in_browser'] = true
       await (svc as any).onInit()
       const created = windowManagerMock.onWindowCreated.mock.calls[0][0]
-      ;(svc as any).setupWebContentsHandlers(win)
+      ;(svc as any).setupWebContentsHandlers(win.webContents)
       created({ type: WindowType.Main, window: win })
       const popup = win.webContents.setWindowOpenHandler.mock.calls.at(-1)![0]
       expect(popup({ url: 'https://api.xuelanglm.com/oauth2/auth?client_id=x' })).toEqual({ action: 'deny' })
@@ -714,7 +717,7 @@ describe('MainWindowService', () => {
       const accountRoot = path.join(guestRoot, 'PersonalProfiles', 'account')
       selectDataSpaceSessions(accountRoot, guestRoot)
       try {
-        ;(svc as any).setupWebviewSecurityProfiles(win)
+        ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
         const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
         if (!listener) throw new Error('will-attach-webview listener was not registered')
         const event = { preventDefault: vi.fn() }
@@ -731,7 +734,7 @@ describe('MainWindowService', () => {
     })
 
     it('locks interactive previews to an isolated sandbox without a preload', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const event = { preventDefault: vi.fn() }
@@ -764,7 +767,7 @@ describe('MainWindowService', () => {
     })
 
     it('rejects non-data entry points for the interactive preview partition', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const event = { preventDefault: vi.fn() }
@@ -775,7 +778,7 @@ describe('MainWindowService', () => {
     })
 
     it('allows the Agent browser to attach before its entry URL is assigned', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const event = { preventDefault: vi.fn() }
@@ -798,7 +801,7 @@ describe('MainWindowService', () => {
     })
 
     it('rejects unsupported Agent browser entry protocols', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const event = { preventDefault: vi.fn() }
@@ -816,7 +819,7 @@ describe('MainWindowService', () => {
     })
 
     it('rejects WebViews that do not declare a known security profile', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const event = { preventDefault: vi.fn() }
@@ -829,7 +832,7 @@ describe('MainWindowService', () => {
     it.each([WebviewSecurityProfile.AgentDevPreview, WebviewSecurityProfile.AgentHtmlArtifact])(
       'keeps the narrow annotation preload for the %s profile',
       (securityProfile) => {
-        ;(svc as any).setupWebviewSecurityProfiles(win)
+        ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
         const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
         if (!listener) throw new Error('will-attach-webview listener was not registered')
         const event = { preventDefault: vi.fn() }
@@ -864,7 +867,7 @@ describe('MainWindowService', () => {
     )
 
     it('rejects an Agent profile whose declared entry point belongs to another profile', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const artifactEvent = { preventDefault: vi.fn() }
@@ -892,7 +895,7 @@ describe('MainWindowService', () => {
     })
 
     it('rejects a remote file authority for the Agent artifact profile', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
       if (!listener) throw new Error('will-attach-webview listener was not registered')
       const event = { preventDefault: vi.fn() }
@@ -910,7 +913,7 @@ describe('MainWindowService', () => {
     })
 
     it('denies guest popups and top-level navigation away from the generated document', () => {
-      ;(svc as any).setupWebviewSecurityProfiles(win)
+      ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
       const listener = win.webContents.on.mock.calls.find(([event]) => event === 'did-attach-webview')?.[1]
       if (!listener) throw new Error('did-attach-webview listener was not registered')
       const guestWebContents = {
@@ -1844,7 +1847,7 @@ describe('MainWindowService', () => {
   })
 
   it('leaves MiniApp site webviews to the WebviewService preload gate', () => {
-    ;(svc as any).setupWebviewSecurityProfiles(win)
+    ;(svc as any).setupWebviewSecurityProfiles(win.webContents)
     const listener = win.webContents.on.mock.calls.find(([event]) => event === 'will-attach-webview')?.[1]
     if (!listener) throw new Error('will-attach-webview listener was not registered')
     const webPreferences = {}
@@ -1865,7 +1868,7 @@ describe('MainWindowService', () => {
     'https://dash.302.ai/sso/login',
     'https://maas.aiionly.com/login'
   ])('preserves the opener without exposing Node or preload APIs for %s', (url) => {
-    ;(svc as any).setupWebContentsHandlers(win)
+    ;(svc as any).setupWebContentsHandlers(win.webContents)
     const handler = win.webContents.setWindowOpenHandler.mock.calls[0]?.[0]
     if (!handler) throw new Error('window open handler was not registered')
 
@@ -1891,13 +1894,13 @@ describe('MainWindowService', () => {
     'https://account.siliconflow.cn.evil.example/oauth',
     'http://account.siliconflow.cn/oauth'
   ])('does not grant popup privileges to %s', (url) => {
-    ;(svc as any).setupWebContentsHandlers(win)
+    ;(svc as any).setupWebContentsHandlers(win.webContents)
     const handler = win.webContents.setWindowOpenHandler.mock.calls[0]?.[0]
     expect(handler({ url })).toEqual({ action: 'deny' })
   })
 
   it('keeps billing popups sandboxed', () => {
-    ;(svc as any).setupWebContentsHandlers(win)
+    ;(svc as any).setupWebContentsHandlers(win.webContents)
     const handler = win.webContents.setWindowOpenHandler.mock.calls[0]?.[0]
     expect(handler({ url: 'https://dash.302.ai/charge' }).overrideBrowserWindowOptions.webPreferences.sandbox).toBe(
       true
@@ -1920,7 +1923,7 @@ describe('MainWindowService', () => {
     }
 
     beforeEach(() => {
-      ;(svc as any).setupWebContentsHandlers(win)
+      ;(svc as any).setupWebContentsHandlers(win.webContents)
     })
 
     it('allows navigation within the dev-server origin', () => {
