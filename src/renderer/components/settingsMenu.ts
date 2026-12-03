@@ -13,11 +13,11 @@ import {
   HardDrive,
   Info,
   // MonitorSmartphone, // 设备连接入口已下线（见下方注释项）
-  MousePointer2,
+  MousePointer,
   Package,
   Palette,
   PictureInPicture2,
-  Radio,
+  RadioTower,
   ScanText,
   Search,
   Settings2,
@@ -116,7 +116,7 @@ export const settingsMenu: readonly SettingsMenuEntry[] = [
   {
     route: '/settings/computer-use',
     titleKey: 'settings.computerUse.title',
-    icon: createElement(MousePointer2),
+    icon: createElement(MousePointer),
     groupKey: BUILTIN_TOOLS_GROUP_KEY
   },
   {
@@ -188,7 +188,7 @@ export const settingsMenu: readonly SettingsMenuEntry[] = [
   {
     route: '/settings/channels',
     titleKey: 'settings.channels.title',
-    icon: createElement(Radio),
+    icon: createElement(RadioTower),
     groupKey: 'settings.menuGroups.automation'
   },
   // {
