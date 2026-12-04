@@ -24,6 +24,7 @@ import {
 } from '@main/core/profiles'
 import { restoreProfileAuthSession } from '@main/core/profiles'
 import { bootConfigService } from '@main/data/bootConfig'
+import { deploymentConfig } from '@main/enterprise/DeploymentConfig'
 import { OrgCredentialStore } from '@main/enterprise/OrgCredentialStore'
 import { createStartupCurrentUserTransport, type ElectronSessionLike } from '@main/enterprise/orgCurrentUserTransport'
 
@@ -211,6 +212,12 @@ export async function verifyBusinessCandidate(context: ProfileLaunchContext): Pr
   const credentialStore = OrgCredentialStore.forJava(context.profileRoot)
   try {
     const stored = await credentialStore.load()
+    if (
+      deploymentConfig === null ||
+      (deploymentConfig && stored && stored.authOrigin !== new URL(deploymentConfig.orgServerBaseUrl).origin)
+    ) {
+      throw new Error('Stored session belongs to a different enterprise deployment')
+    }
     const electronSession =
       stored?.authMode === 'management-cookie'
         ? // ? (session.fromPath(resolveAuthSessionPath(context.profileRoot)) as unknown as ElectronSessionLike)

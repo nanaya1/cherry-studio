@@ -15,10 +15,14 @@ import { runAuthSessionOperation, getProfileAuthSession, cookieToSetDetails } fr
 */
 import type { ProfileSessionService } from '@main/core/profiles'
 
+import { deploymentConfig } from './DeploymentConfig'
 import { JavaAuthClient } from './JavaAuthClient'
 import { ORG_SERVER_BASE_URL } from './OrgApiClient'
 import { PasswordProfileLogin } from './PasswordProfileLogin'
 // import { ProfileAuthBroker } from './ProfileAuthBroker'
+
+export const DEFAULT_ORG_RSA_PUBLIC_KEY =
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyx68gHZ7V/XNX9CBH2HJwCd16gYwRY+LhyFKQDTBdCZ2vfJqZJDbv3IOoC2h0LJyonRBrf1Niz1LcnTv4tzKTZt5lp/SDDkvQ3zzWcNfmldtP8gNbTozAPyWDMkDMqyhg16oUWzdzOkTnjTeH/ubpzQTlBQYuHnX/gtXGz4aHZFEIDA9eeyFuXlPiHgpNjecTXOaUXSCDrBEkVA9RAej8QVvg1b8Bn6XI4bQDlb84UVu4c7kRAOLjR5LwQs2KaslIiKoWlz15CVDI9moqk2Q6aPkiv7IRA/OZ8BFIkX6uWFKA1X3KcZtN0IRY/rHbVqdceZxpZ9Y3nB3AQKC9UWwRQIDAQAB'
 
 export function createPasswordProfileLogin(
   profileSession: ProfileSessionService
@@ -29,7 +33,12 @@ export function createPasswordProfileLogin(
   return new PasswordProfileLogin({
     baseUrl,
     // MEA:enterprise-java-auth 不创建或复制 Cookie；safeStorage 仍由原事务提交。
-    client: new JavaAuthClient({ baseUrl, publicKeyBase64: import.meta.env.MAIN_VITE_ORG_RSA_PUBLIC_KEY }),
+    client: new JavaAuthClient({
+      baseUrl,
+      publicKeyBase64:
+        deploymentConfig?.orgRsaPublicKey ??
+        (import.meta.env.MAIN_VITE_ORG_RSA_PUBLIC_KEY?.trim() || DEFAULT_ORG_RSA_PUBLIC_KEY)
+    }),
     /* createTemporarySession: () => sessions.fromPartition(`profile-login-${uuidv4()}`),
     clearTemporary: async (temporary) => {
       await clearAllowedCookies(temporary as CookieSessionPort, baseUrl, ['sid'])

@@ -25,6 +25,7 @@ protocols:
 files:
   - "**/*"
   # Keep local diagnostics and build backups out of release packages.
+  - "!dist{,/**}"
   - "!outputs{,/**}"
   - "!output{,/**}"
   - "!out.workbuddy-backup-*{,/**}"

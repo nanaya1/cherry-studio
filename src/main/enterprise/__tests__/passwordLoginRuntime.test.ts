@@ -90,18 +90,35 @@ describe('password login cookie preparation', () => {
 })
 */
 
-const client = vi.hoisted(() => ({ login: vi.fn(), fetchMe: vi.fn() }))
+const client = vi.hoisted(() => ({ login: vi.fn(), fetchMe: vi.fn(), construct: vi.fn() }))
 vi.mock('../OrgApiClient', () => ({ ORG_SERVER_BASE_URL: 'https://example.test' }))
 vi.mock('../JavaAuthClient', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   JavaAuthClient: class {
+    constructor(options: unknown) {
+      client.construct(options)
+    }
+
     login = client.login
     fetchMe = client.fetchMe
   }
 }))
-import { createPasswordProfileLogin } from '../passwordLoginRuntime'
+import { createPasswordProfileLogin, DEFAULT_ORG_RSA_PUBLIC_KEY } from '../passwordLoginRuntime'
 
 describe('Java 登录运行时', () => {
+  it('使用内置 RSA 公钥时无需配置构建变量', () => {
+    vi.stubEnv('MAIN_VITE_ORG_RSA_PUBLIC_KEY', '')
+    try {
+      createPasswordProfileLogin({ completeAuthentication: vi.fn() } as never)
+      expect(client.construct).toHaveBeenLastCalledWith({
+        baseUrl: 'https://example.test',
+        publicKeyBase64: DEFAULT_ORG_RSA_PUBLIC_KEY
+      })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('将复验的原始令牌和 null 分组交给原 profile 事务', async () => {
     client.login.mockResolvedValue({ accessToken: 'raw-token', tenantId: 'tenant' })
     client.fetchMe.mockResolvedValue({

@@ -90,9 +90,15 @@
   ; silent updates and manual reinstalls.
   ReadRegStr $R0 HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "QuietUninstallString"
   ${If} $R0 != ""
+  ${OrIf} ${FileExists} "$EXEDIR\cowork-config.json"
     UserInfo::GetAccountType
     Pop $R1
     ${If} $R1 != "admin"
+      ${If} ${Silent}
+      ${AndIf} ${FileExists} "$EXEDIR\cowork-config.json"
+        SetErrorLevel 1
+        Quit
+      ${EndIf}
       ${GetParameters} $R2
       ExecShell "runas" "$EXEPATH" "$R2"
       ${If} ${Errors}
@@ -171,4 +177,20 @@
     Pop $2
     Pop $1
     Pop $0
+!macroend
+
+!macro customInstall
+  ${If} ${FileExists} "$EXEDIR\cowork-config.json"
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\install-deployment.ps1 "${BUILD_RESOURCES_DIR}\install-deployment.ps1"
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install-deployment.ps1" -Source "$EXEDIR\cowork-config.json"'
+    Pop $R0
+    Pop $R1
+    ${If} $R0 != "0"
+      DetailPrint "$R1"
+      MessageBox MB_ICONSTOP "Cowork deployment configuration could not be installed. Check the downloaded ZIP or contact your administrator." /SD IDOK
+      SetErrorLevel 1
+      Quit
+    ${EndIf}
+  ${EndIf}
 !macroend

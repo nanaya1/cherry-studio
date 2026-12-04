@@ -149,6 +149,53 @@ MAIN_VITE_ORG_SERVER_BASE_URL=https://org.example.com pnpm build
 
 注意：变量由 Vite `import.meta.env` 注入。只在运行已打包应用时设置环境变量不会生效，必须在构建阶段提供。地址解析目前只取 URL `origin`，不能配置带路径前缀的部署地址。
 
+### Windows 私有化安装验证
+
+在 Windows 构建机上将 `MAIN_VITE_ORG_SERVER_BASE_URL` 和 `MAIN_VITE_ORG_WEB_BASE_URL`
+设为空，再构建 Windows NSIS 安装器。将安装器和以下
+`cowork-config.json` 一起压缩，ZIP 根目录只包含这两个文件。
+
+```json
+{
+  "orgServerBaseUrl": "https://cowork.intra.example.com"
+}
+```
+
+将示例地址换成目标部署的实际 API origin。登录后，客户端使用 Java 服务返回的实例标识。
+管理 Web 分开部署时可提供 `orgWebBaseUrl`，使用独立登录公钥的部署可提供 `orgRsaPublicKey`。
+这些字段可以省略，旧配置仍可读取。
+
+在干净的 Windows 机器上完整解压 ZIP 并双击 EXE。确认安装后存在
+`%ProgramData%\Cowork\deployment.json`，Cowork 首次打开即显示企业账号密码登录，登录请求发往指定部署。
+再使用单独的 EXE 升级，确认本机部署配置仍可使用。旧测试包写入的示例地址
+`https://cowork.intra.example.com` 可在安装时换成现场地址。机器已配置其他地址时，安装包中的不同地址会被拒绝。
+IT 静默安装使用已提升权限的进程调用 EXE。
+
+### macOS 私有化配置
+
+macOS 正式客户端在启动时读取 `/Library/Application Support/Cowork/deployment.json`，文件格式与 Windows 相同。
+
+在 macOS 上构建不预设企业地址的 arm64 应用，再生成通用安装包：
+
+```bash
+MAIN_VITE_ORG_SERVER_BASE_URL= MAIN_VITE_ORG_WEB_BASE_URL= pnpm run build:mac:arm64
+pnpm build:mac:deployment
+```
+
+默认从 `dist/mac-arm64`、`dist/mac` 等标准构建目录查找唯一的 `.app`，在同目录生成同名
+`.pkg`，例如 `dist/mac-arm64/MEACoworkEnterprise.pkg`。如果同时存在多个架构的产物，可在命令后
+指定 `.app` 路径，也可以再指定输出 `.pkg` 路径。
+
+输入应用须包含部署配置读取能力。首次安装时，把生成的 `.pkg` 与现场填写的
+`cowork-config.json` 放在同一个目录，再双击 `.pkg` 并授权安装。修改 JSON 后可继续使用同一个
+安装包。安装器先验证外置 JSON，再把应用安装到 `/Applications`，将已验证的 JSON 写到系统配置目录。
+同一部署的升级保留已有配置，也可以使用单独的 `.pkg`。旧测试包写入的示例地址
+`https://cowork.intra.example.com` 可以由随包 JSON 中的地址替换。其他换址需要管理员处理机器上的配置。
+正式分发时，可通过 `COWORK_INSTALLER_SIGN_IDENTITY` 指定 Developer ID Installer 证书签名，发行流程按需完成公证。
+
+开发验证可设置 `CS_DEV_PROFILE_ROOT` 指向一个独立目录，将同样的 JSON 保存为该目录下的
+`deployment.json`，再使用空的企业地址构建变量启动 Cowork。此路径只对开发实例生效。
+
 ## 8. 已知问题与接手优先级
 
 ### P0：发布前必须确认

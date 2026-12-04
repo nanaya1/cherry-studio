@@ -1,0 +1,17 @@
+#!/bin/sh
+. "$(/usr/bin/dirname "$0")/common.sh"
+check_deployment "$@"
+[ ! -e "$destination" ] || [ "$replace_sample" = true ] || exit 0
+[ -f "$source_file" ] || fail 'The installer could not find the verified Cowork configuration.'
+
+if [ ! -d "$directory" ]; then
+  /usr/bin/install -d -o root -g wheel -m 0755 "$directory"
+fi
+temporary="$(/usr/bin/mktemp "$directory/.deployment.XXXXXXXX")"
+trap '/bin/rm -f "$temporary"' EXIT
+/usr/bin/install -o root -g wheel -m 0644 "$source_file" "$temporary"
+if [ "$replace_sample" = true ]; then
+  /bin/mv -f "$temporary" "$destination"
+else
+  /bin/ln "$temporary" "$destination"
+fi

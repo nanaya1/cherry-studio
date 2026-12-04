@@ -30,6 +30,7 @@
     "build:mac:arm64": "dotenv pnpm run build && electron-builder --mac --arm64",
     "build:mac:arm64:cn": "pnpm run build:cn && electron-builder --config electron-builder.cn.config.cjs --mac --arm64",
     "build:mac:cn": "pnpm run build:cn && electron-builder --config electron-builder.cn.config.cjs --mac --arm64 --x64",
+    "build:mac:deployment": "tsx scripts/build-macos-deployment.ts",
     "build:mac:x64": "dotenv pnpm run build && electron-builder --mac --x64",
     "build:mac:x64:cn": "pnpm run build:cn && electron-builder --config electron-builder.cn.config.cjs --mac --x64",
     "build:unpack": "dotenv pnpm run build && electron-builder --dir",

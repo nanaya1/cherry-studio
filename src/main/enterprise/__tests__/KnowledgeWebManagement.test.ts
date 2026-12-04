@@ -9,6 +9,7 @@ vi.mock('@main/i18n', async () => {
   const { default: messages } = await import('../../i18n/locales/zh-cn.json')
   return { t: (key: string) => messages[key as keyof typeof messages] }
 })
+vi.mock('../DeploymentConfig', () => ({ deploymentConfig: undefined }))
 vi.mock('../OrgApiClient', () => ({ ORG_SERVER_BASE_URL: 'https://management.test' }))
 // const session = { authMode: 'management-java', role: 'ADMIN', tenantId: '20', userId: '7', accessToken: 'secret-token' }
 const session = {

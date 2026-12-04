@@ -9,6 +9,7 @@ import { finished } from 'node:stream/promises'
 
 import { loggerService } from '@logger'
 
+import { deploymentConfig } from './DeploymentConfig'
 import { JavaAuthClient } from './JavaAuthClient'
 import { JavaKnowledgeClient } from './JavaKnowledgeClient'
 import { JavaModelConfigClient } from './JavaModelConfigClient'
@@ -30,7 +31,8 @@ const logger = loggerService.withContext('OrgApiClient')
  * 有值时启用管理端 Exchange；无值时启用官网直连模式。
  */
 function resolveOrgServerBaseUrl(): string | null {
-  const configured = import.meta.env.MAIN_VITE_ORG_SERVER_BASE_URL?.trim()
+  if (deploymentConfig === null) return null
+  const configured = deploymentConfig?.orgServerBaseUrl ?? import.meta.env.MAIN_VITE_ORG_SERVER_BASE_URL?.trim()
   if (!configured) return null
   try {
     return new URL(configured).origin

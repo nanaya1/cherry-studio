@@ -2,6 +2,7 @@ import { shell } from 'electron'
 
 import { t } from '@main/i18n'
 
+import { deploymentConfig } from './DeploymentConfig'
 import { javaResponseErrorMessage } from './JavaResponseError'
 import { ORG_SERVER_BASE_URL } from './OrgApiClient'
 import type { OrgAuthManager } from './OrgAuthManager'
@@ -25,7 +26,9 @@ export async function openKnowledgeWebManagement(
   if (target.id && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(target.id)) {
     throw new Error(t('enterprise.knowledge.web.invalid_target'))
   }
-  const configured = import.meta.env.MAIN_VITE_ORG_WEB_BASE_URL?.trim() || ORG_SERVER_BASE_URL
+  const configured = deploymentConfig
+    ? (deploymentConfig.orgWebBaseUrl ?? deploymentConfig.orgServerBaseUrl)
+    : import.meta.env.MAIN_VITE_ORG_WEB_BASE_URL?.trim() || ORG_SERVER_BASE_URL
   if (!configured) throw new Error(t('enterprise.knowledge.web.invalid_url'))
   const root = new URL(configured)
   if (!['http:', 'https:'].includes(root.protocol) || root.username || root.password || root.search || root.hash) {

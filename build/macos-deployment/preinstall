@@ -1,0 +1,20 @@
+#!/bin/sh
+. "$(/usr/bin/dirname "$0")/common.sh"
+
+sidecar="$(/usr/bin/dirname "$1")/cowork-config.json"
+if [ -e "$sidecar" ] || [ -L "$sidecar" ]; then
+  [ ! -L "$sidecar" ] && [ -f "$sidecar" ] ||
+    fail 'cowork-config.json must be a regular file next to the installer.'
+  umask 077
+  /bin/dd if="$sidecar" of="$source_file" bs=65537 count=1 2>/dev/null
+  [ "$(/usr/bin/stat -f '%z' "$source_file")" -le 65536 ] ||
+    fail 'cowork-config.json exceeds 64 KiB.'
+  validate_config "$source_file"
+  # Write plain JSON for the desktop client, including when the input has a UTF-8 BOM.
+  /usr/bin/plutil -convert json "$source_file" ||
+    fail 'cowork-config.json could not be converted to JSON.'
+fi
+
+check_deployment "$@"
+[ -f "$source_file" ] || [ -f "$destination" ] ||
+  fail 'Place cowork-config.json next to the installer before starting the first installation.'
