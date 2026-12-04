@@ -76,6 +76,7 @@ export class FileIntakeService extends BaseService {
   private readonly work = new Set<Promise<unknown>>()
   private loading?: Promise<void>
   private stopped = false
+  private readonly admissionHolds = new Set<symbol>()
   private sweeping = false
   private sweepTimer?: Disposable
 
@@ -100,7 +101,25 @@ export class FileIntakeService extends BaseService {
       if (upload.ownerId === owner.ownerId) await this.cancel(owner, upload.uploadId)
   }
 
+  pauseNewUploads(): Disposable {
+    const hold = Symbol()
+    this.admissionHolds.add(hold)
+    return {
+      dispose: () => {
+        this.admissionHolds.delete(hold)
+      }
+    }
+  }
+
+  hasActiveUploads(): boolean {
+    return (
+      this.queues.has('prepare') ||
+      [...this.uploads.values()].some((upload) => upload.state === 'receiving' || upload.state === 'verifying')
+    )
+  }
+
   async cancelActiveUploads(): Promise<void> {
+    await this.queues.get('prepare')
     await this.load()
     for (const upload of this.uploads.values()) {
       if (upload.state === 'receiving' || upload.state === 'verifying') {
@@ -180,6 +199,9 @@ export class FileIntakeService extends BaseService {
   }
   prepare(owner: FileIntakeOwner, input: FileIntakeMetadata): Promise<FileIntakeSnapshot> {
     metadataSchema.parse(input)
+    if (this.admissionHolds.size > 0) {
+      return Promise.reject(new FileIntakeError('UNAVAILABLE', 'New uploads are paused during profile switching'))
+    }
     return this.serial('prepare', () =>
       this.serial(this.key(owner, input.uploadId), async () => {
         this.check()

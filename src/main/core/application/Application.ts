@@ -280,6 +280,21 @@ export class Application {
     await this.stopRuntime(true)
   }
 
+  public holdPersonalProfileWorkAdmission(): Disposable & { generation: boolean; upload: boolean } {
+    const streams = this.container.getInstance<ServiceRegistry['AiStreamManager']>('AiStreamManager')
+    const uploads = this.container.getInstance<ServiceRegistry['FileIntakeService']>('FileIntakeService')
+    const streamHold = streams?.pause('profile-switch')
+    const uploadHold = uploads?.pauseNewUploads()
+    return {
+      generation: (streams?.listActiveWork().length ?? 0) > 0,
+      upload: uploads?.hasActiveUploads() ?? false,
+      dispose: () => {
+        streamHold?.dispose()
+        uploadHold?.dispose()
+      }
+    }
+  }
+
   public async preparePersonalProfileSwitch(cancelUserWork = true): Promise<{ clean: boolean }> {
     if (this.dataSpaceStopPending || this.isShuttingDown || !this.canQuit()) return { clean: false }
     this.dataSpaceStopPending = true

@@ -149,6 +149,7 @@ export async function changePersonalAccount(
 ): Promise<'updated' | 'cancelled' | 'busy' | 'recovered' | 'relaunching'> {
   if (busy || stoppedRuntime) return 'busy'
   busy = true
+  let releaseWorkAdmission: (() => void) | undefined
   try {
     const root = getPersonalDataRoot()
     const previous = readPersonalProfileSelection(root)
@@ -221,13 +222,24 @@ export async function changePersonalAccount(
       }
     }
 
+    const work = application.holdPersonalProfileWorkAdmission()
+    releaseWorkAdmission = () => work.dispose()
+    const hasWork = work.generation || work.upload
     const coordinator = new PersonalProfileSwitch({
       confirmSwitch: async () => {
+        if (input && !hasWork) return true
+        const messageKey = work.generation
+          ? work.upload
+            ? 'confirm'
+            : 'confirm_generation'
+          : work.upload
+            ? 'confirm_upload'
+            : 'confirm_signout'
         const options: MessageBoxOptions = {
           type: 'question',
           title: switchTitle,
-          message: t('dialog.personal_profile.confirm'),
-          buttons: [confirmation.cancel, confirmation.proceed],
+          message: t(`dialog.personal_profile.${messageKey}`),
+          buttons: [confirmation.cancel, hasWork ? t('dialog.personal_profile.stop_and_switch') : confirmation.proceed],
           defaultId: 0,
           cancelId: 0
         }
@@ -273,6 +285,7 @@ export async function changePersonalAccount(
     }
     return result
   } finally {
+    releaseWorkAdmission?.()
     busy = false
   }
 }
