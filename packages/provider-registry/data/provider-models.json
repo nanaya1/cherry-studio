@@ -45415,7 +45415,22 @@
       },
       "modelId": "z-image-turbo",
       "providerId": "dashscope"
+    },
+    {
+      "apiModelId": "MEM-27B",
+      "limits": {
+        "maxInputTokens": 1000000
+      },
+      "modelId": "qwen3-8-27b",
+      "name": "MEM 27B",
+      "providerId": "xuelang"
+    },
+    {
+      "apiModelId": "Qwen3.8-27B",
+      "modelId": "qwen3-8-27b",
+      "name": "Qwen3.8 27B",
+      "providerId": "xuelang"
     }
   ],
-  "version": "0eae40370ca91b75"
+  "version": "12962a3a6e97b70a"
 }

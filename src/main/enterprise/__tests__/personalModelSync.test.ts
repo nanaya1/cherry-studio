@@ -39,6 +39,7 @@ describe('personal Xuelang model sync', () => {
       .insert(userProviderTable)
       .values({
         providerId: 'xuelang',
+        presetProviderId: 'xuelang',
         name: '雪浪工匠',
         orderKey: generateOrderKeyBetween(null, null),
         endpointConfigs: { 'openai-responses': { baseUrl: 'https://api.xuelanglm.com/v1' } },
@@ -79,8 +80,12 @@ describe('personal Xuelang model sync', () => {
     })
   })
 
-  it.each([false, true])('refreshes legacy capability defaults (explicit edit: %s)', (explicit) => {
-    const modelId = 'gpt-5-mini'
+  it.each([
+    ['gpt-5-mini', false],
+    ['gpt-5-mini', true],
+    ['MEM-27B', false],
+    ['MEM-27B', true]
+  ] as const)('refreshes %s legacy capability defaults (explicit edit: %s)', (modelId, explicit) => {
     modelService.create([
       {
         dto: {
@@ -100,9 +105,34 @@ describe('personal Xuelang model sync', () => {
     applyPersonalModelSnapshot(known, identity)
 
     const model = modelService.getByKey('xuelang', modelId)
-    expect(model).toMatchObject({ id: 'xuelang::gpt-5-mini', name: 'My model', contextWindow: 123_000 })
+    expect(model).toMatchObject({ id: `xuelang::${modelId}`, name: 'My model', contextWindow: 123_000 })
     if (explicit) expect(model.capabilities).toEqual([])
     else expect(model.capabilities).toContain('function-call')
+  })
+
+  it.each([false, true])('resolves MEM-27B metadata after sync (legacy row: %s)', (legacy) => {
+    if (legacy) {
+      modelService.create([{ dto: { providerId: 'xuelang', modelId: 'MEM-27B', name: 'MEM 27B' } }])
+    }
+    const known = {
+      ...snapshot,
+      providers: [{ ...assignment, models: [{ id: 'MEM-27B', endpointTypes: ['openai-responses'] }] }]
+    }
+    applyPersonalModelSnapshot(known, identity)
+    applyPersonalModelSnapshot(known, identity)
+
+    const model = modelService.getByKey('xuelang', 'MEM-27B')
+    expect(model).toMatchObject({
+      id: 'xuelang::MEM-27B',
+      apiModelId: 'MEM-27B',
+      presetModelId: 'qwen3-8-27b',
+      capabilities: expect.arrayContaining(['reasoning', 'function-call']),
+      inputModalities: ['text', 'image', 'video'],
+      contextWindow: 1_000_000,
+      maxInputTokens: 1_000_000,
+      maxOutputTokens: 131_072,
+      reasoning: { selectableEfforts: expect.arrayContaining(['low', 'medium']) }
+    })
   })
 
   it('rejects different model permissions before updating the existing configuration', () => {

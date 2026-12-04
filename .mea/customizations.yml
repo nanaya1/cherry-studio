@@ -332,14 +332,17 @@ customizations:
   - id: provider-branding
     title: Xuelang provider branding and catalog
     owner: provider
-    behavior: Keep Xuelang provider identity, icons, generated catalog data, and MEA adapter family.
+    behavior: Keep Xuelang provider identity, icons, generated catalog data, and MEA adapter family. Resolve MEM-27B through Qwen3.8-27B metadata while retaining the MEM API ID; personal sync repairs legacy empty defaults without overwriting explicit input modality edits.
     touchpoints:
       - packages/provider-registry/src/providers/xuelang.ts
+      - packages/provider-registry/data/provider-models.json
+      - src/main/enterprise/personalModelSync.ts
       - packages/provider-registry/data/providers.json
       - packages/ui/src/components/icons/providers/xuelang
       - packages/ui/icons/providers/light/xuelang.svg
     tests:
       - packages/provider-registry/src/__tests__/xuelang-catalog.test.ts
+      - src/main/enterprise/__tests__/personalModelSync.test.ts
 
   - id: hidden-settings
     title: Hide legacy MCP and Skills settings everywhere

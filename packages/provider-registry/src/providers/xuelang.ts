@@ -33,6 +33,12 @@ export default defineProvider({
   },
   overrides: [
     {
+      apiModelId: 'MEM-27B',
+      modelId: 'qwen3-8-27b',
+      name: 'MEM 27B',
+      limits: { maxInputTokens: 1_000_000 }
+    },
+    {
       apiModelId: 'Qwen3.8-27B',
       modelId: 'qwen3-8-27b',
       name: 'Qwen3.8 27B'
