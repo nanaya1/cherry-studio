@@ -6,27 +6,17 @@ import { app, dialog } from 'electron'
 import { loggerService } from '@logger'
 import { DEV_PROFILE_ROOT, resolveDevUserDataPath } from '@main/core/paths/constants'
 import { isLinux, isPortable, isWin } from '@main/core/platform'
-import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import { resolvePersonalProfileLocation } from './personalProfileLocation'
-import { readPersonalProfileSelection, recoverPersonalProfileCommit } from './personalProfileSelection'
+import { readPersonalProfileSelection } from './personalProfileSelection'
 
 const logger = loggerService.withContext('Preboot')
 let personalDataRoot: string | undefined
-export interface PersonalDataSpace {
-  root: string
-  kind: 'guest' | 'account'
-}
-
-let activePersonalDataSpace: PersonalDataSpace | undefined
-
-export function setActivePersonalDataSpace(dataSpace: PersonalDataSpace): void {
-  activePersonalDataSpace = dataSpace
-}
+let personalAccountSpace = false
 
 export function isPersonalAccountSpace(): boolean {
-  return activePersonalDataSpace?.kind === 'account'
+  return personalAccountSpace
 }
 
 export function getPersonalDataRoot(): string {
@@ -35,8 +25,8 @@ export function getPersonalDataRoot(): string {
 }
 
 export function getPersonalBackupScope(): string {
-  if (activePersonalDataSpace?.kind !== 'account') return 'mea-guest'
-  return `mea-account-${path.basename(activePersonalDataSpace.root)}`
+  if (!personalAccountSpace) return 'mea-guest'
+  return `mea-account-${path.basename(app.getPath('userData'))}`
 }
 
 /**
@@ -123,25 +113,24 @@ export function isUsableDataDir(value: string): boolean {
 }
 
 // MEA:personal-profile-startup Select the account only after locking the shared root.
-export function activatePersonalProfileLocation(): PersonalDataSpace {
+export function activatePersonalProfileLocation(): 'guest' | 'account' {
   const dataRoot = app.getPath('userData')
   personalDataRoot = dataRoot
-  recoverPersonalProfileCommit(dataRoot, true)
   const profile = readPersonalProfileSelection(dataRoot)
+  personalAccountSpace = profile.kind === 'account'
   const location = resolvePersonalProfileLocation(dataRoot, profile)
   const logs = path.join(location, 'SpaceLogs')
   fs.mkdirSync(logs, { recursive: true })
   app.setPath('logs', logs)
   loggerService.setLogsDir(logs)
-  // Both Electron paths stay at the base root. Account windows open their own storage explicitly.
-  app.setPath('sessionData', dataRoot)
-  const dataSpace = { root: location, kind: profile.kind }
-  selectDataSpaceSessions(location, dataRoot)
-  setActivePersonalDataSpace(dataSpace)
-  return dataSpace
+  if (profile.kind === 'guest') return 'guest'
+  fs.mkdirSync(location, { recursive: true })
+  app.setPath('userData', location)
+  app.setPath('sessionData', location)
+  return 'account'
 }
 
-export function requirePersonalProfileLocation(): PersonalDataSpace {
+export function requirePersonalProfileLocation(): 'guest' | 'account' {
   try {
     return activatePersonalProfileLocation()
   } catch (error) {

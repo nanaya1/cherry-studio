@@ -1,29 +1,23 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 
-import { BrowserWindow, dialog, type MessageBoxOptions, safeStorage } from 'electron'
+import { app, BrowserWindow, dialog, type MessageBoxOptions, safeStorage } from 'electron'
 
 import { application } from '@application'
-import { loggerService } from '@logger'
 import { type PersonalProfile, resolvePersonalProfileLocation } from '@main/core/preboot/personalProfileLocation'
 import {
-  commitPersonalProfile,
-  personalCredentialPath,
   readPersonalProfileSelection,
-  writePersonalCredential,
   writePersonalProfileSelection
 } from '@main/core/preboot/personalProfileSelection'
 import { PersonalProfileSwitch } from '@main/core/preboot/personalProfileSwitch'
 import { getPersonalDataRoot } from '@main/core/preboot/userDataLocation'
-import { t } from '@main/i18n'
 
 import { loginPersonalAccount, readPersonalAccountData } from './personalAccountLogin'
 import { applyPersonalModelSnapshot } from './personalModelSync'
 
-const logger = loggerService.withContext('PersonalAccountRuntime')
-
 let busy = false
 let stoppedRuntime = false
-let modelSync: { controller: AbortController; promise: Promise<number | null> } | undefined
+let modelSync: Promise<number | null> | undefined
 let modelSyncStatus: 'not_synced' | 'sync_failed' | 'no_models' | 'ready' = 'not_synced'
 
 export function getPersonalModelSyncStatus() {
@@ -37,7 +31,7 @@ export async function checkPersonalAccountCredential(
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return 'unavailable'
   try {
-    const token = safeStorage.decryptString(readFileSync(personalCredentialPath(root, profile)))
+    const token = safeStorage.decryptString(readFileSync(credentialPath(root, profile)))
     const response = await fetch(`${personalAccountEndpoint()}/api/v1/auth/me`, {
       redirect: 'error',
       headers: { token },
@@ -58,17 +52,14 @@ export async function checkPersonalAccountCredential(
 }
 
 export function syncPersonalModelConfig(): Promise<number | null> {
-  if (stoppedRuntime) return Promise.resolve(null)
   if (!modelSync) {
-    const controller = new AbortController()
-    const promise = syncActivePersonalModels(controller.signal)
+    modelSync = syncActivePersonalModels()
       .then(
         (count) => {
           if (count !== null) modelSyncStatus = count === 0 ? 'no_models' : 'ready'
           return count
         },
         (error: unknown) => {
-          if (controller.signal.aborted) return null
           modelSyncStatus = 'sync_failed'
           throw error
         }
@@ -76,27 +67,30 @@ export function syncPersonalModelConfig(): Promise<number | null> {
       .finally(() => {
         modelSync = undefined
       })
-    modelSync = { controller, promise }
   }
-  return modelSync.promise
+  return modelSync
 }
 
-async function syncActivePersonalModels(signal: AbortSignal): Promise<number | null> {
+async function syncActivePersonalModels(): Promise<number | null> {
   const root = getPersonalDataRoot()
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return null
-  const file = personalCredentialPath(root, profile)
+  const file = credentialPath(root, profile)
   const encrypted = readFileSync(file)
   const token = safeStorage.decryptString(encrypted)
   const snapshot = await readPersonalAccountData(
     await fetch(`${personalAccountEndpoint()}/api/v1/client/model/config`, {
       redirect: 'error',
       headers: { token },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
+      signal: AbortSignal.timeout(30_000)
     })
   )
-  if (signal.aborted || stoppedRuntime || !encrypted.equals(readFileSync(file))) return null
+  if (stoppedRuntime || !encrypted.equals(readFileSync(file))) return null
   return applyPersonalModelSnapshot(snapshot, profile)
+}
+
+function credentialPath(root: string, profile: PersonalProfile): string {
+  return path.join(resolvePersonalProfileLocation(root, profile), 'personal-session.enc')
 }
 
 function personalAccountEndpoint(): string {
@@ -118,7 +112,7 @@ export async function getPersonalAccountDetails(): Promise<{ username: string; d
   if (!safeStorage.isEncryptionAvailable()) return null
 
   try {
-    const token = safeStorage.decryptString(readFileSync(personalCredentialPath(root, profile)))
+    const token = safeStorage.decryptString(readFileSync(credentialPath(root, profile)))
     const account = (await readPersonalAccountData(
       await fetch(`${personalAccountEndpoint()}/api/v1/auth/me`, {
         redirect: 'error',
@@ -146,7 +140,7 @@ export async function getPersonalAccountDetails(): Promise<{ username: string; d
 export async function changePersonalAccount(
   input: Parameters<typeof loginPersonalAccount>[1] | null,
   confirmation: { title: string; message: string; cancel: string; proceed: string }
-): Promise<'updated' | 'cancelled' | 'busy' | 'recovered' | 'relaunching'> {
+): Promise<'updated' | 'cancelled' | 'busy' | 'relaunching'> {
   if (busy || stoppedRuntime) return 'busy'
   busy = true
   try {
@@ -180,11 +174,17 @@ export async function changePersonalAccount(
       credential = safeStorage.encryptString(session.accessToken)
     }
 
+    const saveCredential = () => {
+      if (!credential) return
+      const file = credentialPath(root, target)
+      mkdirSync(path.dirname(file), { recursive: true })
+      writeFileSync(file, credential, { mode: 0o600 })
+    }
     if (resolvePersonalProfileLocation(root, previous) === resolvePersonalProfileLocation(root, target)) {
-      if (credential) writePersonalCredential(root, target, credential)
+      saveCredential()
       if (input) {
         writePersonalProfileSelection(root, target)
-        void (modelSync?.promise ?? Promise.resolve())
+        void (modelSync ?? Promise.resolve())
           .catch(() => undefined)
           .then(syncPersonalModelConfig)
           .catch(() => undefined)
@@ -192,41 +192,13 @@ export async function changePersonalAccount(
       return 'updated'
     }
 
-    const switchTitle = t('dialog.personal_profile.title')
-    const recoveryMessage = t('dialog.personal_profile.recovery_failed')
-    const recoveredMessage = t('dialog.personal_profile.restored')
-    const recoveryButtons = [t('dialog.legacy_upgrade.retry'), t('dialog.personal_profile.restart')]
-    const recoverSource = async (error: unknown): Promise<'recovered' | 'relaunching'> => {
-      logger.warn('Data-space switch failed; restoring previous space', error as Error)
-      for (;;) {
-        try {
-          await application.retryDataSpaceTeardown()
-          await application.activateDataSpace(resolvePersonalProfileLocation(root, previous), previous.kind)
-          return 'recovered'
-        } catch (recoveryError) {
-          logger.warn('Previous data space could not be restored', recoveryError as Error)
-          const { response } = await dialog.showMessageBox({
-            type: 'error',
-            title: switchTitle,
-            message: recoveryMessage,
-            buttons: recoveryButtons,
-            defaultId: 0,
-            cancelId: 0
-          })
-          if (response === 1) {
-            application.relaunchAfterPersonalProfileSwitch()
-            return 'relaunching'
-          }
-        }
-      }
-    }
-
     const coordinator = new PersonalProfileSwitch({
       confirmSwitch: async () => {
         const options: MessageBoxOptions = {
           type: 'question',
-          title: switchTitle,
-          message: t('dialog.personal_profile.confirm'),
+          title: confirmation.title,
+          message: confirmation.message,
+          detail: app.isPackaged ? undefined : 'The app will exit. Run pnpm debug again to reopen it.',
           buttons: [confirmation.cancel, confirmation.proceed],
           defaultId: 0,
           cancelId: 0
@@ -235,43 +207,20 @@ export async function changePersonalAccount(
         const { response } = await (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options))
         return response === 1
       },
-      stopCurrentProfile: async () => {
+      stopCurrentProfile: () => {
         stoppedRuntime = true
-        const sync = modelSync
-        sync?.controller.abort()
-        await sync?.promise.catch(() => undefined)
-        try {
-          return await application.preparePersonalProfileSwitch()
-        } finally {
-          if (!application.isQuitting) stoppedRuntime = false
-        }
+        return application.preparePersonalProfileSwitch()
       },
-      commitSelection: (profile) => commitPersonalProfile(root, previous, profile, credential),
-      activateProfile: (profile, commit) =>
-        application.activateDataSpace(resolvePersonalProfileLocation(root, profile), profile.kind, commit),
-      recoverSource
-    })
-    const result = await coordinator.switchTo(target).catch(async (error) => {
-      if (!application.isQuitting) throw error
-      return recoverSource(error)
-    })
-    if (result === 'updated' || result === 'recovered') {
-      stoppedRuntime = false
-      modelSyncStatus = 'not_synced'
-      application.get('MainWindowService').showMainWindow()
-      if (result === 'recovered') {
-        // dialog.showErrorBox(switchTitle, recoveredMessage)
-        // MEA:personal-profile-startup Show recovery feedback after the retained window displays its renderer.
-        const window = await application.get('WindowManager').waitForMainWindowReady()
-        if (window) {
-          void dialog
-            .showMessageBox(window, { type: 'info', title: switchTitle, message: recoveredMessage, noLink: true })
-            .catch((error: unknown) => logger.warn('Could not show data-space recovery confirmation', error as Error))
+      commitSelection: (profile) => {
+        saveCredential()
+        if (profile.kind === 'guest' && previous.kind === 'account') {
+          rmSync(credentialPath(root, previous), { force: true })
         }
-      }
-      void syncPersonalModelConfig().catch(() => undefined)
-    }
-    return result
+        writePersonalProfileSelection(root, profile)
+      },
+      relaunch: () => application.relaunchAfterPersonalProfileSwitch()
+    })
+    return await coordinator.switchTo(target)
   } finally {
     busy = false
   }

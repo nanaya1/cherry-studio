@@ -6,7 +6,6 @@ import { loggerService } from '@logger'
 import { DIAGNOSTICS_ENABLED, SLOW_THRESHOLD_MS } from '@main/core/diagnostics'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { logFailure } from '@main/core/logger/logFailure'
-import { trackDataSpaceRequest } from '@main/core/security/dataSpaceSenders'
 import { validateSender } from '@main/core/security/validateSender'
 import type { WindowType } from '@main/core/window/types'
 import { IpcError, IpcErrorCode, type IpcResult } from '@shared/ipc/errors/IpcError'
@@ -73,9 +72,7 @@ export class IpcApiService extends BaseService {
 
     const t0 = DIAGNOSTICS_ENABLED ? performance.now() : 0
     try {
-      const dispatch = () => this.router.dispatch(route, input, this.makeContext(event))
-      // The switch handler drains other requests before stopping the source space.
-      const data = await (route === 'enterprise.personal.change_account' ? dispatch() : trackDataSpaceRequest(dispatch))
+      const data = await this.router.dispatch(route, input, this.makeContext(event))
       return { ok: true, data }
     } catch (e) {
       const error = IpcError.from(e)
@@ -116,8 +113,20 @@ export class IpcApiService extends BaseService {
     application.get('WindowManager').broadcastToType(windowType, IpcChannel.IpcApi_Event, event, payload)
   }
 
-  /** Direct a typed event to the window's current renderer, if it is available. */
+  /**
+   * Direct a typed event at one window; a no-op if that window is gone OR destroyed.
+   *
+   * `getWindow` reads the registry without filtering destroyed windows, and a window's
+   * `destroy()` is synchronous while the `'closed'` handler that unregisters it runs a
+   * tick later — so in that gap a bare `getWindow(id)?.webContents.send` would hit a
+   * destroyed webContents and throw. The `isDestroyed()` guard closes that gap, matching
+   * the "skips destroyed windows" contract of `WindowManager.broadcast` (so `send` and
+   * `broadcast` give the same safety guarantee).
+   */
   send<E extends IpcEventName>(windowId: WindowId, event: E, payload: EventPayload<E>): void {
-    application.get('WindowManager').getWindowContents(windowId)?.send(IpcChannel.IpcApi_Event, event, payload)
+    const window = application.get('WindowManager').getWindow(windowId)
+    if (window && !window.isDestroyed()) {
+      window.webContents.send(IpcChannel.IpcApi_Event, event, payload)
+    }
   }
 }

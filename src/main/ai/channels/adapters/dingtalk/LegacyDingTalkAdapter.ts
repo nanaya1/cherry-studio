@@ -1,6 +1,5 @@
 import { DWClient, EventAck, type RobotMessage, TOPIC_ROBOT } from 'dingtalk-stream'
-
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
+import { net } from 'electron'
 
 import { ChannelAdapter, type ChannelAdapterConfig, type SendMessageOptions } from '../../ChannelAdapter'
 import { isSlashCommand } from '../../constants'
@@ -187,7 +186,7 @@ export class LegacyDingTalkAdapter extends ChannelAdapter {
   private async sendViaWebhook(webhook: string, text: string): Promise<void> {
     for (const chunk of splitMessage(text, MAX_MESSAGE_LENGTH)) {
       const response = await withTimeout(
-        fetchFromDataSpace(webhook, {
+        net.fetch(webhook, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ msgtype: 'text', text: { content: chunk } })
@@ -229,7 +228,7 @@ export class LegacyDingTalkAdapter extends ChannelAdapter {
               robotCode: this.robotCode
             }
       const response = await withTimeout(
-        fetchFromDataSpace(endpoint, {
+        net.fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -258,7 +257,7 @@ export class LegacyDingTalkAdapter extends ChannelAdapter {
 
   private async fetchAccessToken(): Promise<string> {
     const response = await withTimeout(
-      fetchFromDataSpace(`${DINGTALK_API_BASE}/v1.0/oauth2/accessToken`, {
+      net.fetch(`${DINGTALK_API_BASE}/v1.0/oauth2/accessToken`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ appKey: this.clientId, appSecret: this.clientSecret })

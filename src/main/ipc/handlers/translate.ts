@@ -1,12 +1,11 @@
 import { application } from '@application'
-import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { translateService } from '@main/services/translate/translateService'
 import type { translateRequestSchemas } from '@shared/ipc/schemas/translate'
 import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
 
 function senderWebContents(senderId: WindowId | null): Electron.WebContents | undefined {
   if (senderId == null) return undefined
-  return getWindowRenderer(application.get('WindowManager').getWindow(senderId))
+  return application.get('WindowManager').getWindow(senderId)?.webContents
 }
 
 /**

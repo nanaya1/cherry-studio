@@ -129,15 +129,6 @@ export class LifecycleManager extends EventEmitter {
     LifecycleManager.instance = null
   }
 
-  public prepareNextActivation(): void {
-    this.container.releaseDestroyedInstances()
-    this.phaseInitializationOrder.clear()
-    this.serviceTiming.clear()
-    this.servicePhase.clear()
-    this.phaseTiming.clear()
-    this.serviceSpans.clear()
-  }
-
   /**
    * Validate and adjust service phases based on dependencies
    * Should be called before starting any phase
@@ -187,21 +178,24 @@ export class LifecycleManager extends EventEmitter {
     await cpuProfiler?.start()
 
     // Initialize services layer by layer, parallel within each layer
-    for (const [index, layer] of layers.entries()) {
+    for (const layer of layers) {
       for (const serviceName of layer) {
         this.servicePhase.set(serviceName, phase)
       }
       const results = await Promise.allSettled(layer.map((serviceName) => this.initializeService(serviceName)))
       for (const result of results) {
         if (result.status === 'rejected') {
-          // Failed initializers and their siblings may already own resources.
-          this.initializationOrder.push(...layers.slice(0, index + 1).flat())
+          // Re-throw to preserve fail-fast semantics.
+          // Graceful services won't reject (handleError doesn't throw for them).
           throw result.reason
         }
       }
     }
 
-    this.initializationOrder.push(...layers.flat())
+    // Track overall initialization order
+    for (const layer of layers) {
+      this.initializationOrder.push(...layer)
+    }
 
     const phaseDuration = performance.now() - phaseStart
     this.phaseTiming.set(phase, { duration: phaseDuration, serviceCount })
@@ -252,7 +246,7 @@ export class LifecycleManager extends EventEmitter {
   public async stopAll(): Promise<TeardownSummary> {
     const summary: TeardownSummary = { timedOut: [], failed: [] }
 
-    if (this.initializationOrder.length === 0) {
+    if (!this.initialized) {
       logger.warn('Services not initialized')
       return summary
     }
@@ -284,13 +278,8 @@ export class LifecycleManager extends EventEmitter {
     const start = performance.now()
     const summary: TeardownSummary = { timedOut: [], failed: [] }
 
-    // A failed phase may leave instances obtained lazily before their own layer ran.
-    const initializedNames = new Set(this.initializationOrder)
-    const lazyNames = this.container
-      .getAll()
-      .filter(({ instance, provider }) => instance && !initializedNames.has(provider.metadata.name))
-      .map(({ provider }) => provider.metadata.name)
-    const destroyOrder = [...this.initializationOrder, ...lazyNames].reverse()
+    // Destroy in reverse order
+    const destroyOrder = [...this.initializationOrder].reverse()
 
     for (const serviceName of destroyOrder) {
       const outcome = await this.destroyService(serviceName, SERVICE_STOP_TIMEOUT_MS)
@@ -299,8 +288,7 @@ export class LifecycleManager extends EventEmitter {
     }
 
     this.initialized = false
-    const remaining = new Set([...summary.timedOut, ...summary.failed])
-    this.initializationOrder = destroyOrder.filter((name) => remaining.has(name)).reverse()
+    this.initializationOrder = []
     this.pausedByCascade.clear()
     this.stoppedByCascade.clear()
     logTeardownSummary('destroy', summary, performance.now() - start)
@@ -362,7 +350,7 @@ export class LifecycleManager extends EventEmitter {
    */
   private async stopSingle(serviceName: string, timeoutMs?: number): Promise<TeardownOutcome> {
     const instance = this.container.getInstance(serviceName)
-    if (!instance || instance.isDestroyed || instance.state === LifecycleState.Stopped) return 'completed'
+    if (!instance || instance.state === LifecycleState.Stopped) return 'completed'
 
     // Defensive: a service left mid-stop must not get a second concurrent
     // _doStop(). Unreachable today — the runtime path has no ceiling, so

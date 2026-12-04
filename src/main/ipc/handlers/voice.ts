@@ -1,7 +1,6 @@
 import { application } from '@application'
 import { VoiceRuntimeError, voiceIpcError } from '@main/ai/voice/VoiceRuntimeError'
 import type { VoiceOwner, VoiceSessionService } from '@main/ai/voice/VoiceSessionService'
-import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import type { voiceRequestSchemas } from '@shared/ipc/schemas/voice'
 import type { IpcHandlersFor, WindowId } from '@shared/ipc/types'
 
@@ -10,7 +9,7 @@ async function callVoice<T>(
   operation: (service: VoiceSessionService, owner: VoiceOwner) => T | Promise<T>
 ): Promise<T> {
   try {
-    const webContents = senderId ? getWindowRenderer(application.get('WindowManager').getWindow(senderId)) : undefined
+    const webContents = senderId ? application.get('WindowManager').getWindow(senderId)?.webContents : undefined
     if (!senderId || !webContents || webContents.isDestroyed()) throw new VoiceRuntimeError('forbidden_owner')
     return await operation(application.get('VoiceSessionService'), { windowId: senderId, webContents })
   } catch (error) {

@@ -1,8 +1,7 @@
 import fs from 'fs'
 
 import { DWClient } from 'dingtalk-stream'
-
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
+import { net } from 'electron'
 
 const DINGTALK_CONNECTION_TIMEOUT_MS = 15_000
 const DINGTALK_TOKEN_TIMEOUT_MS = 15_000
@@ -78,7 +77,7 @@ export const channelHandlers: IpcHandlersFor<typeof channelRequestSchemas> = {
     const client = new DWClient({ clientId: client_id, clientSecret: client_secret })
     try {
       const tokenResponse = await withTimeout(
-        fetchFromDataSpace(`${DINGTALK_API_BASE}/v1.0/oauth2/accessToken`, {
+        net.fetch(`${DINGTALK_API_BASE}/v1.0/oauth2/accessToken`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ appKey: client_id, appSecret: client_secret })
