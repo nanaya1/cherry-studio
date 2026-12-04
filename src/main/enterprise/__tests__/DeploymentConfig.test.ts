@@ -29,17 +29,17 @@ describe('installed enterprise configuration', () => {
       rmSync(directory, { recursive: true, force: true })
     }
   })
-  it('uses the installed Windows file with an empty build-time address', async () => {
+  it.each(['win32', 'linux'])('uses the %s deployment file with an empty build-time address', async (target) => {
     const directory = mkdtempSync(path.join(tmpdir(), 'cowork-program-data-'))
     const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
     try {
-      const configDirectory = path.join(directory, 'Cowork')
-      mkdirSync(configDirectory)
+      const configDirectory = target === 'win32' ? path.join(directory, 'Cowork') : directory
+      mkdirSync(configDirectory, { recursive: true })
       writeFileSync(path.join(configDirectory, 'deployment.json'), JSON.stringify(deployment))
-      vi.stubEnv('ProgramData', directory)
+      vi.stubEnv(target === 'win32' ? 'ProgramData' : 'CS_DEV_PROFILE_ROOT', directory)
       vi.stubEnv('MAIN_VITE_ORG_SERVER_BASE_URL', '')
       vi.resetModules()
-      Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+      Object.defineProperty(process, 'platform', { ...platform, value: target })
       const { deploymentConfig } = await import('../DeploymentConfig')
       Object.defineProperty(process, 'platform', platform)
 

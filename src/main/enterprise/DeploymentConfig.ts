@@ -23,6 +23,9 @@ function resolveDeploymentPath() {
       ? path.join(DEV_PROFILE_ROOT, 'deployment.json')
       : '/Library/Application Support/Cowork/deployment.json'
   }
+  if (process.platform === 'linux') {
+    return DEV_PROFILE_ROOT ? path.join(DEV_PROFILE_ROOT, 'deployment.json') : '/etc/cowork/deployment.json'
+  }
   if (process.platform === 'win32' && process.env.ProgramData) {
     return path.join(process.env.ProgramData, 'Cowork', 'deployment.json')
   }

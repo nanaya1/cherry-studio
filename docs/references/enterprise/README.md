@@ -196,6 +196,14 @@ pnpm build:mac:deployment
 开发验证可设置 `CS_DEV_PROFILE_ROOT` 指向一个独立目录，将同样的 JSON 保存为该目录下的
 `deployment.json`，再使用空的企业地址构建变量启动 Cowork。此路径只对开发实例生效。
 
+### Linux 私有化配置
+
+在 Linux 构建机执行 `pnpm run build:linux:x64` 或 `pnpm run build:linux:arm64`，将相应的 DEB 或 RPM 发布到企业服务端。
+启用部署 ZIP 后，从企业网页下载并完整解压，在终端执行 `sudo bash ./install-cowork.sh`。
+脚本使用 Python 3 读取同目录的 `cowork-config.json`，校验内置原始安装包，并用系统包管理器安装。
+安装成功后写入 `/etc/cowork/deployment.json`，Cowork 首次打开时读取。普通升级保留现有部署地址。
+普通 AppImage 仍可独立构建与分发；企业部署 ZIP 使用 DEB 或 RPM。
+
 ## 8. 已知问题与接手优先级
 
 ### P0：发布前必须确认
