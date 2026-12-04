@@ -1,7 +1,7 @@
+import { net } from 'electron'
 import type * as z from 'zod'
 
 import { loggerService } from '@logger'
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import type {
   RemoteReadRequestSchema,
   RemoteSearchRequestSchema,
@@ -144,7 +144,7 @@ export class RemoteKnowledgeClient {
 
     let response: Response
     try {
-      response = await fetchFromDataSpace(url, {
+      response = await net.fetch(url, {
         method: init.method ?? 'GET',
         headers,
         body: init.body,

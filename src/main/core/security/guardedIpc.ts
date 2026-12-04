@@ -4,7 +4,6 @@ import { ipcMain } from 'electron'
 import { loggerService } from '@logger'
 import { IpcError, IpcErrorCode } from '@shared/ipc/errors/IpcError'
 
-import { trackDataSpaceRequest } from './dataSpaceSenders'
 import { validateSender } from './validateSender'
 
 /**
@@ -36,6 +35,6 @@ export function handleGuarded(
 ): void {
   ipcMain.handle(channel, (event, ...args) => {
     assertTrustedSender(event, channel, appRootDir)
-    return trackDataSpaceRequest(() => handler(event, ...args))
+    return handler(event, ...args)
   })
 }

@@ -1,11 +1,10 @@
 import fs from 'fs'
 import path from 'path'
 
-import { safeStorage } from 'electron'
+import { net, safeStorage } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { atomicWriteFile } from '@main/utils/file'
 import { mergeHeaders } from '@main/utils/http'
 import { AbsoluteFilePathSchema } from '@shared/types/file'
@@ -134,7 +133,7 @@ class CopilotService {
    */
   public getUser = async (_: Electron.IpcMainInvokeEvent, token: string): Promise<UserResponse> => {
     try {
-      const response = await fetchFromDataSpace(CONFIG.API_URLS.GITHUB_USER, {
+      const response = await net.fetch(CONFIG.API_URLS.GITHUB_USER, {
         method: 'GET',
         headers: {
           Connection: 'keep-alive',
@@ -172,7 +171,7 @@ class CopilotService {
     try {
       const requestHeaders = authHeaders(headers)
 
-      const response = await fetchFromDataSpace(CONFIG.API_URLS.GITHUB_DEVICE_CODE, {
+      const response = await net.fetch(CONFIG.API_URLS.GITHUB_DEVICE_CODE, {
         method: 'POST',
         headers: requestHeaders,
         body: JSON.stringify({
@@ -208,7 +207,7 @@ class CopilotService {
       await this.delay(currentDelay)
 
       try {
-        const response = await fetchFromDataSpace(CONFIG.API_URLS.GITHUB_ACCESS_TOKEN, {
+        const response = await net.fetch(CONFIG.API_URLS.GITHUB_ACCESS_TOKEN, {
           method: 'POST',
           headers: requestHeaders,
           body: JSON.stringify({
@@ -276,7 +275,7 @@ class CopilotService {
       const encryptedToken = await fs.promises.readFile(this.tokenFilePath)
       const access_token = safeStorage.decryptString(Buffer.from(encryptedToken))
 
-      const response = await fetchFromDataSpace(CONFIG.API_URLS.COPILOT_TOKEN, {
+      const response = await net.fetch(CONFIG.API_URLS.COPILOT_TOKEN, {
         method: 'GET',
         headers: mergeHeaders(requestHeaders, { authorization: `token ${access_token}` })
       })

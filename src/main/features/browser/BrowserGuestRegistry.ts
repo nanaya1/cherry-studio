@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto'
 
-import { type WebContents, webContents } from 'electron'
+import { session, type WebContents, webContents } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { type Disposable, Emitter } from '@main/core/lifecycle'
-import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
-import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { isDataApiNotFoundError } from '@shared/data/api/errors'
 import type { InputFor, WindowId } from '@shared/ipc/types'
 import { normalizeBrowserUrl } from '@shared/utils/browserUrl'
@@ -49,7 +47,6 @@ export class BrowserGuestRegistry implements Disposable {
   attach(sessionId: string, webviewId: number, senderId: WindowId | null, pageId = sessionId): { tabId: string } {
     const ownerId = this.getOwner(sessionId)
     const window = senderId ? application.get('WindowManager').getWindow(senderId) : undefined
-    const host = getWindowRenderer(window)
     const guest = webContents.fromId(webviewId)
     const profiles = [
       WebviewSecurityProfile.AgentBrowser,
@@ -60,12 +57,11 @@ export class BrowserGuestRegistry implements Disposable {
       !ownerId ||
       !senderId ||
       !window ||
-      !host ||
       !guest ||
       guest.isDestroyed() ||
       guest.getType() !== 'webview' ||
-      guest.hostWebContents !== host ||
-      !profiles.some((profile) => guest.session === getDataSpaceSession(getWebviewPartition(profile)))
+      guest.hostWebContents !== window.webContents ||
+      !profiles.some((profile) => guest.session === session.fromPartition(getWebviewPartition(profile)))
     ) {
       throw new BrowserSessionError('not_allowed')
     }
@@ -91,7 +87,7 @@ export class BrowserGuestRegistry implements Disposable {
         }
       },
       () => !window.isDestroyed() && window.isFocused() && !window.isMinimized(),
-      () => guest.getZoomFactor() / host.getZoomFactor()
+      () => guest.getZoomFactor() / window.webContents.getZoomFactor()
     )
     const hideCursor = () => cursor.hide()
     const invalidateCursor = () => cursor.hide(new BrowserSessionError('stale_ref'))
@@ -236,7 +232,7 @@ export class BrowserGuestRegistry implements Disposable {
     const target = [...this.targets.values()].find((target) => target.guest === guest)
     if (!target) return false
     if (
-      guest.session !== getDataSpaceSession(getWebviewPartition(WebviewSecurityProfile.AgentBrowser)) ||
+      guest.session !== session.fromPartition(getWebviewPartition(WebviewSecurityProfile.AgentBrowser)) ||
       details.postBody
     ) {
       target.popupBlocked = true
@@ -311,7 +307,7 @@ export class BrowserGuestRegistry implements Disposable {
         : targets[0]
     if (options.pageId && !existing && !options.newTab) throw new BrowserSessionError('not_found')
     const isFile = url?.startsWith('file:')
-    const expectedSession = getDataSpaceSession(
+    const expectedSession = session.fromPartition(
       getWebviewPartition(isFile ? WebviewSecurityProfile.AgentHtmlArtifact : WebviewSecurityProfile.AgentBrowser)
     )
     const matches = (target: BrowserGuestTarget) =>

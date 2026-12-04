@@ -1,4 +1,4 @@
-import { basename, dirname, join, resolve as resolvePath } from 'node:path'
+import { join, resolve as resolvePath } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -561,26 +561,22 @@ describe('resolveUserDataLocation', () => {
 })
 
 describe('activatePersonalProfileLocation', () => {
-  it('retains the base Electron paths while selecting the account directory', async () => {
+  it('uses the same selected directory for Electron and Chromium', async () => {
     stubElectron()
     stubConstants({ isLinux: false, isWin: false, isPortable: false })
     const { mkdirSync } = stubFs()
     vi.doMock('../personalProfileSelection', () => ({
-      readPersonalProfileSelection: () => ({ kind: 'account', serverInstanceId: 'server', userId: '7' }),
-      recoverPersonalProfileCommit: vi.fn()
+      readPersonalProfileSelection: () => ({ kind: 'account', serverInstanceId: 'server', userId: '7' })
     }))
     try {
-      const { activatePersonalProfileLocation, getPersonalBackupScope } = await import('../userDataLocation')
-      const { root: location, kind } = activatePersonalProfileLocation()
-      const base = resolvePath('/mock/userData')
-      expect(kind).toBe('account')
-      expect(dirname(location)).toBe(join(base, 'PersonalProfiles'))
-      expect(basename(location)).toMatch(/^[a-f0-9]{64}$/)
-      expect(mkdirSync).toHaveBeenCalledWith(join(location, 'SpaceLogs'), { recursive: true })
-      expect(getPersonalBackupScope()).toBe(`mea-account-${basename(location)}`)
+      const { activatePersonalProfileLocation } = await import('../userDataLocation')
+      expect(activatePersonalProfileLocation()).toBe('account')
+      const location = mkdirSync.mock.calls[1][0]
+      expect(location).toMatch(/^\/mock\/userData\/PersonalProfiles\/[a-f0-9]{64}$/)
       expect(setPathMock.mock.calls).toEqual([
-        ['logs', join(location, 'SpaceLogs')],
-        ['sessionData', base]
+        ['logs', `${location}/SpaceLogs`],
+        ['userData', location],
+        ['sessionData', location]
       ])
     } finally {
       vi.doUnmock('../personalProfileSelection')

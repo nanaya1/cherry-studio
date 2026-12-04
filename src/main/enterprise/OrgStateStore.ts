@@ -53,20 +53,17 @@ function stateFile(): string {
 
 export class OrgStateStore {
   private data: z.infer<typeof fileSchema> | null = null
-  private loadedFile: string | undefined
 
   // [enterprise] 惰性初始化：模块加载早于 application.initPathRegistry()（OrgCredentialStore
   // 同款坑），构造函数里立即 load() 会在启动时抛错 → state 被静默重置为空 →
   // startupScan C1 误判「本地无记录」把已删技能全部重装。改为首次数据访问时才读文件。
   private ensureLoaded(): void {
-    const file = stateFile()
-    if (this.loadedFile === file) return
-    this.data = this.load(file)
-    this.loadedFile = file
+    if (this.data === null) this.data = this.load()
   }
 
-  private load(filePath: string): z.infer<typeof fileSchema> {
+  private load(): z.infer<typeof fileSchema> {
     try {
+      const filePath = stateFile()
       if (!existsSync(filePath)) return fileSchema.parse({})
       const parsed = fileSchema.safeParse(JSON.parse(readFileSync(filePath, 'utf8')))
       if (!parsed.success) {
@@ -81,7 +78,7 @@ export class OrgStateStore {
   }
 
   private persist(): void {
-    const filePath = this.loadedFile!
+    const filePath = stateFile()
     mkdirSync(dirname(filePath), { recursive: true })
     writeFileSync(filePath, JSON.stringify(this.data, null, 2), { mode: 0o600 })
   }

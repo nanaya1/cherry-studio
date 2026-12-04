@@ -1,5 +1,6 @@
+import { net } from 'electron'
+
 import { loggerService } from '@logger'
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { defaultAppHeaders } from '@main/utils/http'
 import type { WebSearchExecutionConfig, WebSearchResponse } from '@shared/data/types/webSearch'
 import { isHttpUrl } from '@shared/utils/url'
@@ -67,7 +68,7 @@ export class DuckduckgoProvider extends BaseWebSearchProvider {
   ): Promise<WebSearchResponse> {
     const signal = httpOptions?.signal ?? undefined
     const searchUrl = `${SEARCH_ENDPOINT}?q=${encodeURIComponent(query)}`
-    const response = await fetchFromDataSpace(searchUrl, {
+    const response = await net.fetch(searchUrl, {
       method: 'GET',
       headers: {
         ...defaultAppHeaders(),

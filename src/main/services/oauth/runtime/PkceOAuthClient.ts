@@ -1,8 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 
+import { net } from 'electron'
 import * as z from 'zod'
-
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 
 import { OAuthServiceError } from '../errors'
 
@@ -130,7 +129,7 @@ export class PkceOAuthClient {
   }
 
   private async postToken(params: Record<string, string>, errorPrefix: string): Promise<OAuthTokenResponse> {
-    const response = await fetchFromDataSpace(this.config.tokenUrl, {
+    const response = await net.fetch(this.config.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(params).toString(),

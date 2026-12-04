@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, screen, type WebContents } from 'electron'
+import { app, BrowserWindow, screen } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
 
 import { application } from '@application'
@@ -17,18 +17,9 @@ import {
   ServicePhase
 } from '@main/core/lifecycle'
 import { isDev, isMac } from '@main/core/platform'
-import { registerDataSpaceSender } from '@main/core/security/dataSpaceSenders'
 import { applyWindowBehavior, BehaviorController } from '@main/core/window/behavior'
-import { getDataSpaceSession, getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
-import {
-  getWindowRenderer,
-  MainWindowContent,
-  prepareMainWindowTransition,
-  retainMainWindow,
-  takeRetainedMainWindow
-} from '@main/core/window/MainWindowContent'
 import { applyWindowQuirks } from '@main/core/window/quirks'
-import { WindowType } from '@main/core/window/types'
+import type { WindowType } from '@main/core/window/types'
 import {
   type ManagedWindow,
   type OpenWindowArgs,
@@ -109,7 +100,6 @@ function defaultWarmup(cfg: PoolConfig): 'eager' | 'lazy' {
 export class WindowManager extends BaseService {
   /** All managed windows keyed by UUID */
   private windows = new Map<string, ManagedWindow>()
-  private mainWindowReady: Promise<BrowserWindow | undefined> | undefined
 
   /** Window IDs indexed by type for fast lookups */
   private windowsByType = new Map<WindowType, Set<string>>()
@@ -329,12 +319,7 @@ export class WindowManager extends BaseService {
     this.initDataStore.clear()
 
     for (const managed of this.windows.values()) {
-      // MEA:personal-profile-startup Keep native geometry across data-space teardown.
-      if (managed.type === WindowType.Main && application.isSwitchingDataSpace) {
-        retainMainWindow(managed.window)
-      } else {
-        this.destroyWindow(managed.window)
-      }
+      this.destroyWindow(managed.window)
     }
     this.windows.clear()
     this.windowsByType.clear()
@@ -619,34 +604,9 @@ export class WindowManager extends BaseService {
 
   // ─── Public API: Queries ──────────────────────────────────────
 
-  public async waitForMainWindowReady(): Promise<BrowserWindow | undefined> {
-    const window = await this.mainWindowReady
-    return window && !window.isDestroyed() && this.findWindowByType(WindowType.Main)?.window === window
-      ? window
-      : undefined
-  }
-
-  public async prepareMainWindowTransition(): Promise<void> {
-    const window = this.findWindowByType(WindowType.Main)?.window
-    if (!window || window.isDestroyed()) return
-    try {
-      await prepareMainWindowTransition(window)
-    } catch (error) {
-      logger.warn('Failed to prepare main window loading surface', error as Error)
-    }
-  }
-
   /** Get BrowserWindow instance by window ID */
   public getWindow(windowId: string): BrowserWindow | undefined {
     return this.windows.get(windowId)?.window
-  }
-
-  public getWindowContents(windowId: string): WebContents | undefined {
-    const window = this.getWindow(windowId)
-    if (!window || window.isDestroyed()) return undefined
-
-    const contents = getWindowRenderer(window)
-    return contents && !contents.isDestroyed() ? contents : undefined
   }
 
   /** Get window info by window ID */
@@ -725,7 +685,7 @@ export class WindowManager extends BaseService {
     for (const [id, managed] of this.windows) {
       if (managed.window.isDestroyed()) continue
       try {
-        this.getWindowContents(id)?.send(channel, ...args)
+        managed.window.webContents.send(channel, ...args)
       } catch (error) {
         logger.warn(`broadcast to window '${id}' failed on channel '${channel}'`, error as Error)
       }
@@ -741,7 +701,7 @@ export class WindowManager extends BaseService {
     for (const id of windowIds) {
       const managed = this.windows.get(id)
       if (managed && !managed.window.isDestroyed()) {
-        this.getWindowContents(id)?.send(channel, ...args)
+        managed.window.webContents.send(channel, ...args)
       }
     }
   }
@@ -1434,41 +1394,21 @@ export class WindowManager extends BaseService {
     const preloadPath = preloadName ? join(__dirname, '../preload/', preloadName) : undefined
 
     // 1. Create BrowserWindow
-    const scopedSession = config.webPreferences?.session
-      ? undefined
-      : getScopedDataSpaceSession(config.webPreferences?.partition)
-    const preferences = {
-      ...(preloadPath ? { preload: preloadPath } : {}),
-      ...config.webPreferences,
-      ...(scopedSession ? { session: scopedSession } : {})
-    }
-    const isMain = type === WindowType.Main
-    const retained = isMain ? takeRetainedMainWindow() : undefined
-    const window =
-      retained ??
-      new BrowserWindow({
-        ...config,
-        show: showMode === 'immediate',
-        webPreferences: isMain ? { sandbox: true, partition: 'mea-main-window-shell' } : preferences
-      })
-    const mainContent = isMain ? new MainWindowContent(window) : undefined
-    const contents = mainContent
-      ? mainContent.create({
-          ...preferences,
-          session: preferences.session ?? getDataSpaceSession(preferences.partition)
-        })
-      : window.webContents
-    registerDataSpaceSender(contents)
-    contents.on('did-attach-webview', (_, guest) => {
-      registerDataSpaceSender(guest)
+    const window = new BrowserWindow({
+      ...config,
+      show: showMode === 'immediate',
+      webPreferences: {
+        ...(preloadPath ? { preload: preloadPath } : {}),
+        ...config.webPreferences
+      }
     })
 
     // Domain services may route denied popups after onWindowCreated.
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
-    contents.on('will-navigate', (event, url) => {
+    window.webContents.on('will-navigate', (event, url) => {
       if (url.startsWith('http:') || url.startsWith('https:')) {
-        const currentURL = contents.getURL()
+        const currentURL = window.webContents.getURL()
         if (currentURL && new URL(url).origin !== new URL(currentURL).origin) {
           event.preventDefault()
         }
@@ -1482,10 +1422,10 @@ export class WindowManager extends BaseService {
 
     // A script-less sandboxed subframe still follows <a href>: deny (fail-closed) unless the
     // app's own main frame initiated it (by frameTreeNodeId — wrapper identity isn't stable).
-    contents.on('will-frame-navigate', (event) => {
+    window.webContents.on('will-frame-navigate', (event) => {
       if (event.isMainFrame) return
       const initiatorId = event.initiator?.frameTreeNodeId
-      if (initiatorId !== undefined && initiatorId === contents.mainFrame.frameTreeNodeId) return
+      if (initiatorId !== undefined && initiatorId === window.webContents.mainFrame.frameTreeNodeId) return
       event.preventDefault()
       logger.warn(`Blocked subframe navigation to: ${event.url}`)
     })
@@ -1539,11 +1479,9 @@ export class WindowManager extends BaseService {
     // wrappers then transparently apply around any subsequent hide()/show()/close().
     // Also runs AFTER applyWindowBehavior so the behavior layer's initial setter
     // calls do not trigger the monkey-patched show/showInactive.
-    if (!retained) {
-      applyWindowQuirks(managedWindow.window, managedWindow.metadata.quirks, managedWindow.metadata.behavior, () =>
-        this.behavior.getAlwaysOnTopLevelOverride(windowId)
-      )
-    }
+    applyWindowQuirks(managedWindow.window, managedWindow.metadata.quirks, managedWindow.metadata.behavior, () =>
+      this.behavior.getAlwaysOnTopLevelOverride(windowId)
+    )
 
     // 4c. Persist bounds on native close for singletons (GUI quit and
     // hide-to-tray, where the window is still alive). Attached to every singleton
@@ -1567,18 +1505,7 @@ export class WindowManager extends BaseService {
 
     // 6. Load content (skip if htmlPath is empty — domain service handles loading)
     if (metadata.htmlPath) {
-      const ready = this.loadWindowContent(windowId, contents, metadata.htmlPath)
-        .then(() => {
-          if (!mainContent?.show(contents)) return undefined
-
-          window.emit('ready-to-show')
-          return window
-        })
-        .catch((error: unknown) => {
-          logger.error('Failed to load window content', { windowId, htmlPath: metadata.htmlPath, error: String(error) })
-          return undefined
-        })
-      if (mainContent) this.mainWindowReady = ready
+      this.loadWindowContent(windowId, window, metadata.htmlPath)
     }
 
     // 7. Reconcile macOS Dock visibility. A fresh window added to `this.windows`
@@ -1806,16 +1733,20 @@ export class WindowManager extends BaseService {
 
   // ─── Content loading ──────────────────────────────────────────
 
-  private loadWindowContent(windowId: string, contents: WebContents, htmlPath: string): Promise<void> {
+  private loadWindowContent(windowId: string, window: BrowserWindow, htmlPath: string): void {
     if (isDev && process.env.ELECTRON_RENDERER_URL) {
       const url = `${process.env.ELECTRON_RENDERER_URL}/${htmlPath}`
       logger.debug('Loading dev server', { windowId, url })
-      return contents.loadURL(url)
+      window.loadURL(url).catch((err) => {
+        logger.error('Failed to load window content', { windowId, url, error: String(err) })
+      })
+    } else {
+      const filePath = join(__dirname, `../renderer/${htmlPath}`)
+      logger.debug('Loading production build', { windowId, filePath })
+      window.loadFile(filePath).catch((err) => {
+        logger.error('Failed to load window content', { windowId, filePath, error: String(err) })
+      })
     }
-
-    const filePath = join(__dirname, `../renderer/${htmlPath}`)
-    logger.debug('Loading production build', { windowId, filePath })
-    return contents.loadFile(filePath)
   }
 
   // ─── macOS Dock visibility ────────────────────────────────────
