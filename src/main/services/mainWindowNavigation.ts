@@ -113,8 +113,9 @@ function flushPendingTabAttaches(): void {
  */
 function isTabDeliveryReady(windowId: string): boolean {
   if (!isMainRendererReadyForTabAttach) return false
-  const contents = application.get('WindowManager').getWindowContents(windowId)
-  if (!contents || contents.isLoadingMainFrame() || contents.isCrashed()) {
+  const win = application.get('WindowManager').getWindow(windowId)
+  if (!win || win.isDestroyed()) return false
+  if (win.webContents.isLoadingMainFrame() || win.webContents.isCrashed()) {
     isMainRendererReadyForTabAttach = false
     return false
   }

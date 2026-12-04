@@ -1,15 +1,16 @@
 import { join } from 'path'
 
+import { session } from 'electron'
+
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { isDev } from '@main/core/platform'
-import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 
 const logger = loggerService.withContext('devtools')
 
 /**
  * Install the development-only DevTools extensions (React DevTools + the
- * bundled Cherry DevTools panels) into the active data-space session.
+ * bundled Cherry DevTools panels) into the default session.
  *
  * Must be called after the `app` `ready` event, and — per Electron's contract —
  * ideally before the first page loads so the extensions attach to it. Callers
@@ -51,7 +52,7 @@ export async function installBundledDevtools(
   try {
     const devtoolsPath = join(application.getPath('app.root.resources'), 'devtools', directoryName)
     // Loads into the default session, so every default-session BrowserWindow can inspect bundled panels.
-    const extension = await getDataSpaceSession().extensions.loadExtension(devtoolsPath)
+    const extension = await session.defaultSession.extensions.loadExtension(devtoolsPath)
     onInstalled?.({ id: extension.id, name: extension.name })
     logger.info(`Added Extension: ${extension.name}`)
   } catch (error) {

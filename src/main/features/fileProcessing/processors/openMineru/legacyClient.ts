@@ -1,6 +1,6 @@
 import { openAsBlob } from 'node:fs'
 
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
+import { net } from 'electron'
 
 import type { PreparedOpenMineruContext } from './types'
 
@@ -13,7 +13,7 @@ export async function parseLegacyDocument(context: PreparedOpenMineruContext): P
   formData.append('response_format_zip', 'true')
   formData.append('files', fileBlob, context.file.ext ? `${context.file.name}.${context.file.ext}` : context.file.name)
 
-  const response = await fetchFromDataSpace(endpoint, {
+  const response = await net.fetch(endpoint, {
     method: 'POST',
     headers: context.apiKey ? { Authorization: `Bearer ${context.apiKey}` } : undefined,
     body: formData,

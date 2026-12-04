@@ -1,7 +1,6 @@
 import type { FetchFunction } from '@ai-sdk/provider-utils'
-import { net } from 'electron'
+import { net, session } from 'electron'
 
-import { getDataSpaceSession, getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import { isBlockedCherryServiceUrl } from '@shared/utils/cherryServiceUrl'
 import { classifyErrorCategory } from '@shared/utils/errorCategory'
 
@@ -20,8 +19,8 @@ export class ProviderTransportError extends Error {
  * Sentinel header that carries a caller-supplied `User-Agent` past Chromium's
  * network stack.
  *
- * `customFetch` issues requests through Electron's Chromium network stack, which
- * overwrites the `User-Agent` request header with the
+ * `customFetch` issues requests through Electron `net.fetch`, which runs on the
+ * Chromium stack and overwrites the `User-Agent` request header with the
  * session default — so a provider's custom `User-Agent` (set via
  * `provider.settings.extraHeaders`) never reaches the wire. We instead carry the
  * desired value in this non-restricted header and swap it back onto `User-Agent`
@@ -160,7 +159,6 @@ async function fetchFollowingRedirects(
 export const customFetch: FetchFunction = (input: RequestInfo | URL, init?: RequestInit) => {
   // `net.fetch` accepts only `string | Request`; FetchFunction may hand us a URL.
   const target = input instanceof URL ? input.href : input
-  const browserSession = getScopedDataSpaceSession()
 
   // Record the final on-wire body for the HTTP-trace layer (see
   // HTTP_TRACE_FINAL_BODY_SLOT). Innermost means the body here is the one really
@@ -174,9 +172,7 @@ export const customFetch: FetchFunction = (input: RequestInfo | URL, init?: Requ
     }
     if (finalBodySlot) finalBodySlot.body = requestInit?.body ?? null
     try {
-      return await (browserSession
-        ? browserSession.fetch(requestTarget, requestInit)
-        : net.fetch(requestTarget, requestInit))
+      return await net.fetch(requestTarget, requestInit)
     } catch (error) {
       if (error instanceof Error && error.name === 'Error' && /^net::ERR_[A-Z0-9_]+$/.test(error.message)) {
         const reason = classifyErrorCategory({ text: error.message })
@@ -208,19 +204,19 @@ export const customFetch: FetchFunction = (input: RequestInfo | URL, init?: Requ
 }
 
 /**
- * Install the data-space session's `onBeforeSendHeaders` interceptor that restores a
+ * Install the default-session `onBeforeSendHeaders` interceptor that restores a
  * provider `User-Agent` smuggled through {@link PROVIDER_USER_AGENT_HEADER}.
  *
- * Provider fetch uses the same session, including Electron's default session
- * during the initial run. The hook is a pass-through for every other request; it only
+ * `net.fetch` issues on `session.defaultSession`, so this is where its requests
+ * pass through. The hook is a pass-through for every other request; it only
  * rewrites headers carrying the sentinel. Returns a disposer that removes the
  * interceptor.
  *
- * Owns that session's single `onBeforeSendHeaders` slot.
+ * Owns the default session's single `onBeforeSendHeaders` slot — nothing else may
+ * register one on `defaultSession` (Electron keeps only the latest listener).
  */
 export function installProviderUserAgentInterceptor(): () => void {
-  const browserSession = getDataSpaceSession()
-  browserSession.webRequest.onBeforeSendHeaders((details, callback) => {
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     const sentinelKey = Object.keys(details.requestHeaders).find(
       (key) => key.toLowerCase() === PROVIDER_USER_AGENT_HEADER
     )
@@ -241,5 +237,5 @@ export function installProviderUserAgentInterceptor(): () => void {
     callback({ requestHeaders })
   })
 
-  return () => browserSession.webRequest.onBeforeSendHeaders(null)
+  return () => session.defaultSession.webRequest.onBeforeSendHeaders(null)
 }

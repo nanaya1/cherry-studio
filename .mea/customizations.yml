@@ -530,9 +530,7 @@ customizations:
   - id: personal-profile-startup
     title: Load the selected personal data space before startup
     owner: preboot
-    behavior: Lock and relocate the app data root before selecting a profile. Electron userData and sessionData remain at the base root. Guests use the base store, and accounts use their existing profile directory for application paths and explicit Chromium sessions. Chromium requests from the main process use the selected space. Password sign-in and sign-out switch spaces within the current process. The native main window stays visible with an in-window loading indicator while an isolated renderer is replaced. Clipboard writes are allowed from the active app main frame in that renderer. Confirmation interrupts active generation and uploads. A failed target activation reopens the previous space, and a failed recovery exposes retry and restart. Reset preserves the selected login and targets the current space. Backup exports target the current space, automatic destinations are namespaced, and restore confirmation shows the source and destination. Logs and integration data are scoped to the active space, with legacy integration data reserved for guests. Newly synced Xuelang models inherit matching registry defaults. Model settings are editable locally, while Cowork manages availability and credentials. The standard-looking Sync Models button triggers account synchronization and links eligible legacy Xuelang rows with implicit empty capabilities to matching presets. The shared model drawer lists the account's assigned models and offers retry on failure. Bulk add and remove in the drawer persist local picker visibility across synchronization.
-    markers:
-      - MEA:personal-profile-startup
+    behavior: Lock and relocate the app data root before selecting a profile. Guests use the base data root. Accounts isolate Electron and Chromium data. Reset preserves the selected login and targets the current space. Backup exports target the current space, automatic destinations are namespaced, and restore confirmation shows the source and destination. Logs and integration data are scoped to the active space, with legacy integration data reserved for guests. Newly synced Xuelang models inherit matching registry defaults. Model settings are editable locally, while Cowork manages availability and credentials. The standard-looking Sync Models button triggers account synchronization and links eligible legacy Xuelang rows with implicit empty capabilities to matching presets. The shared model drawer lists the account's assigned models and offers retry on failure. Bulk add and remove in the drawer persist local picker visibility across synchronization.
     touchpoints:
       - src/main/main.ts
       - src/main/core/preboot/userDataLocation.ts
@@ -541,21 +539,12 @@ customizations:
       - src/main/core/preboot/personalProfileSwitch.ts
       - src/main/core/logger/LoggerService.ts
       - src/main/core/paths/pathRegistry.ts
-      - src/main/core/window/dataSpaceSession.ts
-      - src/main/core/window/MainWindowContent.ts
-      - src/main/ai/voice/VoiceSessionService.ts
-      - src/main/core/window/WindowManager.ts
       - src/main/services/userDataRelocation/request.ts
       - src/main/services/userDataRelocation/execution.ts
       - src/main/services/dataReset.ts
       - src/main/services/LegacyBackupManager.ts
       - src/main/core/application/Application.ts
-      - src/main/core/security/dataSpaceSenders.ts
-      - src/main/core/lifecycle/LifecycleManager.ts
-      - src/main/services/file/FileIntakeService.ts
-      - src/main/ai/streamManager/AiStreamManager.ts
       - src/main/data/db/DbService.ts
-      - src/main/data/api/core/ApiServer.ts
       - src/main/enterprise/personalAccountLogin.ts
       - src/main/enterprise/personalAccountRuntime.ts
       - src/main/enterprise/personalModelSync.ts
@@ -587,13 +576,9 @@ customizations:
       - src/renderer/windows/main/onboarding/OnboardingPage.tsx
       - src/renderer/windows/main/MainApp.tsx
     tests:
-      - src/main/ai/voice/__tests__/VoiceSessionService.test.ts
       - src/main/core/preboot/__tests__/personalProfileLocation.test.ts
       - src/main/core/preboot/__tests__/personalProfileSelection.test.ts
       - src/main/core/preboot/__tests__/personalProfileSwitch.test.ts
-      - src/main/core/application/__tests__/Application.shutdown.test.ts
-      - src/main/data/api/core/__tests__/ApiServer.test.ts
-      - src/main/services/file/__tests__/fileIntake.test.ts
       - src/main/enterprise/__tests__/personalAccountLogin.test.ts
       - src/main/enterprise/__tests__/personalModelSync.test.ts
       - src/renderer/pages/settings/ProviderSettings/ModelList/__tests__/ModelListSyncDrawer.test.tsx
@@ -605,7 +590,6 @@ customizations:
       - src/renderer/windows/main/__tests__/MainApp.test.tsx
       - src/renderer/components/app/__tests__/Sidebar.test.tsx
       - src/main/core/preboot/__tests__/userDataLocation.test.ts
-      - src/main/core/window/__tests__/dataSpaceSession.test.ts
 
   - id: skillhub-catalog
     title: Browse and install SkillHub skills in Cowork

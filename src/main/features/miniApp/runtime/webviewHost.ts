@@ -1,7 +1,6 @@
 import { app, webContents } from 'electron'
 
 import { application } from '@application'
-import { getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 
 import { installNavigationPolicy } from './navigation'
 import { installWebRtcPolicy } from './network'
@@ -89,8 +88,6 @@ export function installMiniAppWebviewHost(hostContents: Electron.WebContents): v
       return
     }
     // Imposed here, never accepted from the renderer.
-    const scopedSession = getScopedDataSpaceSession(params.partition)
-    if (scopedSession) webPreferences.session = scopedSession
     applyMiniAppWebviewPolicy(event, webPreferences, params, runtime.bridgePreloadPath)
   })
 

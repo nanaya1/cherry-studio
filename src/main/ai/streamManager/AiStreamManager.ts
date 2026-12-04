@@ -751,16 +751,12 @@ export class AiStreamManager extends BaseService {
    */
   protected async onStop(): Promise<void> {
     this.isShuttingDown = true
-    await this.cancelActiveStreams('app-shutdown')
-  }
-
-  async cancelActiveStreams(reason: 'app-shutdown' | 'profile-switch'): Promise<void> {
     const activeTopics = [...this.activeStreams.entries()]
       .filter(([, s]) => isLiveStatus(s.status))
       .map(([topicId]) => topicId)
 
     if (activeTopics.length === 0) return
-    logger.info('Stopping active streams', { count: activeTopics.length, reason })
+    logger.info('Stopping active streams on shutdown', { count: activeTopics.length })
 
     const loopPromises: Promise<void>[] = []
     for (const topicId of activeTopics) {
@@ -769,7 +765,7 @@ export class AiStreamManager extends BaseService {
       for (const exec of stream.executions.values()) {
         loopPromises.push(exec.loopPromise)
       }
-      this.abort(topicId, reason)
+      this.abort(topicId, 'app-shutdown')
     }
 
     await Promise.allSettled(loopPromises)

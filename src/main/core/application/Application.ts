@@ -8,7 +8,6 @@ import { loggerService } from '@logger'
 import {
   type Disposable,
   LifecycleManager,
-  LifecycleState,
   Phase,
   type ServiceConstructor,
   ServiceContainer,
@@ -17,16 +16,6 @@ import {
 } from '@main/core/lifecycle'
 import { buildPathRegistry, type PathKey, type PathMap, shouldAutoEnsure } from '@main/core/paths/pathRegistry'
 import { isDev, isLinux, isMac, isPortable, isWin } from '@main/core/platform'
-import { type PersonalDataSpace, setActivePersonalDataSpace } from '@main/core/preboot/userDataLocation'
-import {
-  beginDataSpaceSenders,
-  closeDataSpaceSenders,
-  drainDataSpaceRequests,
-  suspendDataSpaceSenders,
-  trackDataSpaceRequest
-} from '@main/core/security/dataSpaceSenders'
-import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
-import { destroyRetainedMainWindow } from '@main/core/window/MainWindowContent'
 import { bootConfigService } from '@main/data/bootConfig'
 
 import type { ServiceRegistry } from './serviceRegistry'
@@ -50,12 +39,6 @@ export class Application {
   private container: ServiceContainer
   private lifecycleManager: LifecycleManager
   private isBootstrapped = false
-  private serviceStartup: Promise<void> | undefined
-  private canActivateDataSpace = false
-  private dataSpaceTeardownPending: { stopping: string[]; destroying: string[] } | undefined
-  private activatingDataSpace = false
-  private dataSpaceStopPending = false
-  private processShutdownRequested = false
   private isShuttingDown = false
   private _isQuitting = false
   private quitGuardsPending = false
@@ -157,18 +140,18 @@ export class Application {
    * one-shot startup pipelines (migration, legacy backup restore) carry
    * their own ad-hoc path logic and do not consume the registry either.
    */
-  public initPathRegistry(dataSpace?: PersonalDataSpace): void {
+  public initPathRegistry(): void {
     if (this.pathMap !== null) {
       throw new Error('initPathRegistry() called twice — path registry is already initialized')
     }
-    this.pathMap = buildPathRegistry(dataSpace)
+    this.pathMap = buildPathRegistry()
     logger.debug(`Path registry initialized with ${Object.keys(this.pathMap).length} entries`)
   }
 
   /**
    * Bootstrap the application
    * Initializes services in three phases with maximum parallelization:
-   * 1. Background: independent services that run in parallel with foreground startup
+   * 1. Background: fire-and-forget, independent services
    * 2. BeforeReady: services that don't need Electron API (parallel with app.whenReady)
    * 3. WhenReady: services that require Electron API
    *
@@ -214,54 +197,47 @@ export class Application {
       await this.handleBootConfigError()
       // If we reach here, user chose "Continue with Defaults"
     }
-    if (this.isShuttingDown) return
 
     const bootstrapStart = performance.now()
-    const startup = this.startServices()
-    this.serviceStartup = startup
+
     try {
-      await startup
+      // 1. Background phase - fire-and-forget, does not block BeforeReady/WhenReady
+      const backgroundPromise = this.lifecycleManager.startPhase(Phase.Background)
+
+      // 2. BeforeReady phase and app.whenReady() in parallel
+      await Promise.all([this.lifecycleManager.startPhase(Phase.BeforeReady), app.whenReady()])
+
+      // Setup Electron event handlers after app is ready
+      this.setupElectronHandlers()
+
+      // 3. WhenReady phase - services requiring Electron API
+      await this.lifecycleManager.startPhase(Phase.WhenReady)
+
+      this.isBootstrapped = true
+
+      // 4. Wait for Background to finish, then notify all services.
+      // ServiceInitError = fail-fast service failure → must propagate to
+      // handleFatalServiceError() via the outer catch block.
+      // Non-ServiceInitError = graceful/unexpected failure in a background
+      // service — log and continue, as background services are non-critical.
+      await backgroundPromise.catch((err) => {
+        if (err instanceof ServiceInitError) {
+          throw err
+        }
+        logger.error('Background phase failed:', err)
+      })
+      this.lifecycleManager.allReady()
     } catch (error) {
-      if (this.isShuttingDown) return
       if (error instanceof ServiceInitError) {
         await this.handleFatalServiceError(error)
         return
       }
       throw error
-    } finally {
-      this.serviceStartup = undefined
     }
-    if (this.isShuttingDown) return
 
-    this.isBootstrapped = true
-    this.lifecycleManager.allReady()
     const totalDuration = performance.now() - bootstrapStart
     logger.info(`Bootstrap complete (${totalDuration.toFixed(3)}ms)`)
     logger.debug(`\n${this.lifecycleManager.getBootstrapSummary(totalDuration, regSummary.excluded)}`)
-  }
-
-  private async startServices(installElectronHandlers = true): Promise<void> {
-    const background = this.lifecycleManager.startPhase(Phase.Background)
-    const foreground = async () => {
-      const [beforeReady, electronReady] = await Promise.allSettled([
-        this.lifecycleManager.startPhase(Phase.BeforeReady),
-        app.whenReady()
-      ])
-      if (beforeReady.status === 'rejected') throw beforeReady.reason
-      if (electronReady.status === 'rejected') throw electronReady.reason
-      if (this.isShuttingDown) return
-
-      if (installElectronHandlers) this.setupElectronHandlers()
-      await this.lifecycleManager.startPhase(Phase.WhenReady)
-    }
-
-    // Teardown requires every started phase to finish recording its services.
-    const [foregroundResult, backgroundResult] = await Promise.allSettled([foreground(), background])
-    if (foregroundResult.status === 'rejected') throw foregroundResult.reason
-    if (backgroundResult.status === 'rejected') {
-      if (backgroundResult.reason instanceof ServiceInitError) throw backgroundResult.reason
-      logger.error('Background phase failed:', backgroundResult.reason)
-    }
   }
 
   /**
@@ -275,103 +251,12 @@ export class Application {
    * first line to read when diagnosing one.
    */
   public async shutdown(): Promise<void> {
-    this.processShutdownRequested = true
-    destroyRetainedMainWindow()
     await this.stopRuntime(true)
   }
 
-  public async preparePersonalProfileSwitch(cancelUserWork = true): Promise<{ clean: boolean }> {
-    if (this.dataSpaceStopPending || this.isShuttingDown || !this.canQuit()) return { clean: false }
-    this.dataSpaceStopPending = true
-    const resumeSenders = suspendDataSpaceSenders()
-    try {
-      const cancelled = cancelUserWork ? this.cancelProfileWork() : Promise.resolve(true)
-      const drained = await drainDataSpaceRequests(SHUTDOWN_TIMEOUT_MS)
-      if (!drained || !(await cancelled)) {
-        if (!this.isShuttingDown) resumeSenders()
-        logger.warn('Data space work could not be stopped')
-        return { clean: false }
-      }
-      await this.container.getInstance<ServiceRegistry['WindowManager']>('WindowManager')?.prepareMainWindowTransition()
-      const result = await this.stopRuntime(false)
-      if (result.clean) this.canActivateDataSpace = true
-      return result
-    } finally {
-      this.dataSpaceStopPending = false
-    }
-  }
-
-  private cancelProfileWork(): Promise<boolean> {
-    const streams = this.container.getInstance<ServiceRegistry['AiStreamManager']>('AiStreamManager')
-    const uploads = this.container.getInstance<ServiceRegistry['FileIntakeService']>('FileIntakeService')
-    return trackDataSpaceRequest(async () => {
-      const results = await Promise.allSettled([
-        streams?.cancelActiveStreams('profile-switch'),
-        uploads?.cancelActiveUploads()
-      ])
-      return results.every((result) => result.status === 'fulfilled')
-    })
-  }
-
-  public async retryDataSpaceTeardown(): Promise<void> {
-    const pending = this.dataSpaceTeardownPending
-    if (!pending || this.processShutdownRequested || this.dataSpaceStopPending) return
-    const stopped = pending.stopping.every((name) => {
-      const service = this.container.getInstance(name)
-      return service?.isDestroyed || service?.state === LifecycleState.Stopped
-    })
-    if (!stopped || !pending.destroying.every((name) => this.container.getInstance(name)?.isDestroyed)) return
-
-    this.isShuttingDown = false
-    await this.preparePersonalProfileSwitch(false)
-  }
-
-  /**
-   * Start a fresh set of services after a clean data-space stop.
-   * The caller owns session binding and visibility of the new runtime.
-   */
-  public async activateDataSpace(root: string, kind: 'guest' | 'account', commit?: () => void): Promise<void> {
-    if (this.processShutdownRequested || this.serviceStartup || !this.canActivateDataSpace) {
-      throw new Error('Cannot activate until the previous data space has stopped cleanly')
-    }
-
-    const nextPaths = buildPathRegistry({ root, kind })
-    fs.mkdirSync(nextPaths['app.logs'], { recursive: true })
-    this.lifecycleManager.prepareNextActivation()
-    loggerService.setLogsDir(nextPaths['app.logs'])
-    this.canActivateDataSpace = false
-    selectDataSpaceSessions(root, this.pathMap?.['app.session'])
-    setActivePersonalDataSpace({ root, kind })
-    this.pathMap = nextPaths
-    this.ensuredKeys.clear()
-    this.isBootstrapped = false
-    this.isShuttingDown = false
-    this._isQuitting = false
-
-    this.activatingDataSpace = true
-    const openSenderGate = beginDataSpaceSenders(false)
-    const startup = this.startServices(false)
-    this.serviceStartup = startup
-    try {
-      await startup
-      if (this.isShuttingDown) throw new Error('Data space activation interrupted by shutdown')
-      commit?.()
-    } catch (error) {
-      if (!this.isShuttingDown) await this.preparePersonalProfileSwitch(false)
-      throw error
-    } finally {
-      this.serviceStartup = undefined
-      this.activatingDataSpace = false
-    }
-
-    openSenderGate()
-    this.isBootstrapped = true
-    try {
-      this.lifecycleManager.allReady()
-    } catch (error) {
-      // The selection has been committed. A post-start notification cannot roll it back.
-      logger.error('Data space readiness notification failed', error as Error)
-    }
+  public async preparePersonalProfileSwitch(): Promise<{ clean: boolean }> {
+    if (!this.canQuit()) return { clean: false }
+    return this.stopRuntime(false)
   }
 
   public relaunchAfterPersonalProfileSwitch(): void {
@@ -392,14 +277,9 @@ export class Application {
 
     this.isShuttingDown = true
     this._isQuitting = true
-    closeDataSpaceSenders()
     logger.info('Shutting down...')
 
     const start = performance.now()
-
-    await this.serviceStartup?.catch(() => {
-      // Even failed phases can own resources that the teardown passes release.
-    })
 
     // Flush boot config first (save pending debounced writes)
     try {
@@ -419,12 +299,6 @@ export class Application {
     // no way to tell which pass each entry came from.
     const elapsed = `${(performance.now() - start).toFixed(3)}ms`
     const unclean = [stopSummary, destroySummary].some((s) => s.timedOut.length > 0 || s.failed.length > 0)
-    const onlyTimeouts =
-      stopSummary.failed.length === 0 && destroySummary.failed.every((name) => stopSummary.timedOut.includes(name))
-    this.dataSpaceTeardownPending =
-      !finishLogging && unclean && onlyTimeouts
-        ? { stopping: stopSummary.timedOut, destroying: destroySummary.timedOut }
-        : undefined
     if (unclean) {
       logger.warn(`Shutdown complete, but not cleanly (${elapsed})`, { stop: stopSummary, destroy: destroySummary })
     } else {
@@ -726,7 +600,7 @@ export class Application {
   private setupElectronHandlers(): void {
     // Non-macOS: quit through standard before-quit → will-quit flow when all windows close
     app.on('window-all-closed', () => {
-      if (!isMac && !this.isShuttingDown) {
+      if (!isMac) {
         this.quit()
       }
     })
@@ -768,17 +642,9 @@ export class Application {
     return this.isBootstrapped
   }
 
-  public get isDataSpaceActivating(): boolean {
-    return this.activatingDataSpace
-  }
-
   /**
    * Whether the app is in the process of quitting
    */
-  public get isSwitchingDataSpace(): boolean {
-    return this.dataSpaceStopPending && !this.processShutdownRequested
-  }
-
   public get isQuitting(): boolean {
     return this._isQuitting
   }

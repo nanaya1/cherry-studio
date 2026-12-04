@@ -1,6 +1,7 @@
 import { createReadStream } from 'node:fs'
 
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
+import { net } from 'electron'
+
 import { sanitizeRemoteUrl } from '@main/utils/remoteUrlSafety'
 import type { FileInfo } from '@shared/types/file'
 
@@ -21,7 +22,7 @@ export async function createUploadTask(context: PreparedMineruStartContext): Pro
 }> {
   const endpoint = `${context.apiHost}/api/v4/file-urls/batch`
 
-  const response = await fetchFromDataSpace(endpoint, {
+  const response = await net.fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -69,7 +70,7 @@ export async function uploadFile(
   const fileStream = createReadStream(file.path)
 
   try {
-    const response = await fetchFromDataSpace(safeUploadUrl, {
+    const response = await net.fetch(safeUploadUrl, {
       method: 'PUT',
       headers: uploadHeaders,
       body: fileStream as any,
@@ -92,7 +93,7 @@ export async function getBatchResult(
   context: PreparedMineruQueryContext
 ): Promise<MineruExtractResultsData> {
   const endpoint = `${context.apiHost}/api/v4/extract-results/batch/${providerTaskId}`
-  const response = await fetchFromDataSpace(endpoint, {
+  const response = await net.fetch(endpoint, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${context.apiKey}`,

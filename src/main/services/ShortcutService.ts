@@ -5,7 +5,6 @@ import { application } from '@application'
 import { loggerService } from '@logger'
 import { BaseService, DependsOn, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
 import { isMac } from '@main/core/platform'
-import { getWindowRenderer } from '@main/core/window/MainWindowContent'
 import { WindowType } from '@main/core/window/types'
 import type { PreferenceKeyType, PreferenceShortcutType } from '@shared/data/preference/preferenceTypes'
 import { IpcChannel } from '@shared/IpcChannel'
@@ -171,8 +170,7 @@ export class ShortcutService extends BaseService {
           this.mainWindow = null
         }
       }
-      const webContents = getWindowRenderer(window)
-      if (!webContents) return
+      const { webContents } = window
       const onDidAttachWebview = (_event: Electron.Event, guestContents: WebContents) => {
         const cleanup = () => {
           guestContents.off('before-input-event', onBeforeInput)

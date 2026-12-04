@@ -2,13 +2,12 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { dialog } from 'electron'
+import { dialog, session } from 'electron'
 import * as z from 'zod'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
 import { SHUTDOWN_TIMEOUT_MS } from '@main/core/lifecycle'
-import { getDataSpaceSession } from '@main/core/window/dataSpaceSession'
 // Preboot dialogs cannot use PreferenceService-backed translations.
 import { t } from '@main/i18n'
 
@@ -464,8 +463,8 @@ async function clearChromiumState(): Promise<void> {
   try {
     await Promise.race([
       Promise.all([
-        clearSession('default', getDataSpaceSession()),
-        clearSession('persist:webview', getDataSpaceSession('persist:webview'))
+        clearSession('default', session.defaultSession),
+        clearSession('persist:webview', session.fromPartition('persist:webview'))
       ]),
       new Promise<void>((resolve) => {
         timeout = setTimeout(() => {

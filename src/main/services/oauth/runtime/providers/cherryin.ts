@@ -1,4 +1,5 @@
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
+import { net } from 'electron'
+
 import { type SystemProviderId, SystemProviderIds } from '@shared/utils/systemProviderId'
 
 import {
@@ -42,7 +43,7 @@ function resolveGatewayContext(
 }
 
 async function fetchCherryInApiKeys(accessToken: string, apiHost: string): Promise<string> {
-  const response = await fetchFromDataSpace(`${apiHost}/api/v1/oauth/tokens`, {
+  const response = await net.fetch(`${apiHost}/api/v1/oauth/tokens`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(API_KEYS_HTTP_TIMEOUT_MS)

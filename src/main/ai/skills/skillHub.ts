@@ -5,9 +5,9 @@ import path from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
+import { net } from 'electron'
 import * as z from 'zod'
 
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { skillHubFilters, skillHubItem, skillHubPage, skillHubSelection } from '@shared/types/skillHub'
 
 import { validatePortableArchive } from './cherrySkillMarketplace'
@@ -42,7 +42,7 @@ function marketUrl(endpoint: string): URL | null {
 }
 
 async function request(url: URL, options: RequestInit = {}) {
-  const response = await fetchFromDataSpace(url.href, {
+  const response = await net.fetch(url.href, {
     ...options,
     credentials: 'omit',
     redirect: 'error',

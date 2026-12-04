@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, net } from 'electron'
 
 import {
   type CatalogManifest,
@@ -12,7 +12,6 @@ import {
 } from '@cherrystudio/provider-registry/node'
 import { loggerService } from '@logger'
 import { BaseService, Injectable, Phase, ServicePhase } from '@main/core/lifecycle'
-import { fetchFromDataSpace } from '@main/core/window/dataSpaceSession'
 import { notifyDataApiDataChange } from '@main/data/dataApiDataChange'
 import { providerRegistryService } from '@main/data/services/ProviderRegistryService'
 import { readActiveOverrideManifest } from '@main/data/services/utils/registryDataPaths'
@@ -132,7 +131,7 @@ export class ProviderRegistryUpdaterService extends BaseService {
     }
     const fetchText = async (name: string): Promise<string | null> => {
       try {
-        const response = await fetchFromDataSpace(`${baseUrl}/${name}`, { headers })
+        const response = await net.fetch(`${baseUrl}/${name}`, { headers })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         return await response.text()
       } catch (error) {
