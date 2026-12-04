@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { readDeploymentConfig } from '../DeploymentConfig'
+import { getInstallerDeploymentPath, readDeploymentConfig } from '../DeploymentConfig'
 
 const deployment = {
   orgServerBaseUrl: 'https://cowork.intra.example.com'
@@ -29,25 +29,48 @@ describe('installed enterprise configuration', () => {
       rmSync(directory, { recursive: true, force: true })
     }
   })
-  it.each(['win32', 'linux'])('uses the %s deployment file with an empty build-time address', async (target) => {
-    const directory = mkdtempSync(path.join(tmpdir(), 'cowork-program-data-'))
-    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  it.each([
+    ['win32', path.join('program-data', 'MEA-Cowork-Enterprise', 'installation.json')],
+    ['darwin', '/Library/Application Support/MEA-Cowork-Enterprise/installation.json'],
+    ['linux', '/etc/mea-cowork-enterprise/installation.json']
+  ])('uses the %s installer seed location', (platform, expected) => {
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!
+    vi.stubEnv('ProgramData', 'program-data')
+    Object.defineProperty(process, 'platform', { ...descriptor, value: platform })
     try {
-      const configDirectory = target === 'win32' ? path.join(directory, 'Cowork') : directory
-      mkdirSync(configDirectory, { recursive: true })
-      writeFileSync(path.join(configDirectory, 'deployment.json'), JSON.stringify(deployment))
-      vi.stubEnv(target === 'win32' ? 'ProgramData' : 'CS_DEV_PROFILE_ROOT', directory)
+      expect(getInstallerDeploymentPath()).toBe(expected)
+    } finally {
+      Object.defineProperty(process, 'platform', descriptor)
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('imports the installer config into the resolved data root before enterprise login', async () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'cowork-deployment-'))
+    try {
+      const installerPath = path.join(directory, 'installation.json')
+      const actualRoot = path.join(directory, 'relocated-data')
+      const destination = path.join(actualRoot, 'deployment.json')
+      writeFileSync(installerPath, JSON.stringify(deployment))
       vi.stubEnv('MAIN_VITE_ORG_SERVER_BASE_URL', '')
       vi.resetModules()
-      Object.defineProperty(process, 'platform', { ...platform, value: target })
-      const { deploymentConfig } = await import('../DeploymentConfig')
-      Object.defineProperty(process, 'platform', platform)
+      const { initializeOrgDeployment } = await import('../OrgApiClient')
+      initializeOrgDeployment(actualRoot, installerPath)
 
-      const { ORG_SERVER_BASE_URL } = await import('../OrgApiClient')
-      expect(deploymentConfig).toEqual(deployment)
-      expect(ORG_SERVER_BASE_URL).toBe(deployment.orgServerBaseUrl)
+      expect((await import('../OrgApiClient')).ORG_SERVER_BASE_URL).toBe(deployment.orgServerBaseUrl)
+      expect(JSON.parse(readFileSync(destination, 'utf8'))).toEqual(deployment)
+
+      const changed = { orgServerBaseUrl: 'https://updated.intra.example.com' }
+      writeFileSync(installerPath, JSON.stringify(changed))
+      initializeOrgDeployment(actualRoot, installerPath)
+      expect((await import('../OrgApiClient')).ORG_SERVER_BASE_URL).toBe(deployment.orgServerBaseUrl)
+      expect(JSON.parse(readFileSync(destination, 'utf8'))).toEqual(deployment)
+
+      writeFileSync(destination, 'invalid')
+      initializeOrgDeployment(actualRoot, installerPath)
+      expect((await import('../OrgApiClient')).ORG_SERVER_BASE_URL).toBeNull()
+      expect(readFileSync(destination, 'utf8')).toBe('invalid')
     } finally {
-      Object.defineProperty(process, 'platform', platform)
       vi.unstubAllEnvs()
       vi.resetModules()
       rmSync(directory, { recursive: true, force: true })

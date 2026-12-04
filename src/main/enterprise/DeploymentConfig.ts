@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { loggerService } from '@logger'
-import { DEV_PROFILE_ROOT } from '@main/core/paths/constants'
 
 import { deploymentSchema } from './deploymentSchema'
 
@@ -16,21 +16,45 @@ export function readDeploymentConfig(filename: string) {
   }
 }
 
-// Resolve before Electron initializes its profile paths.
-function resolveDeploymentPath() {
-  if (process.platform === 'darwin') {
-    return DEV_PROFILE_ROOT
-      ? path.join(DEV_PROFILE_ROOT, 'deployment.json')
-      : '/Library/Application Support/Cowork/deployment.json'
-  }
-  if (process.platform === 'linux') {
-    return DEV_PROFILE_ROOT ? path.join(DEV_PROFILE_ROOT, 'deployment.json') : '/etc/cowork/deployment.json'
-  }
+// Installers run with elevated privileges, before the user's data root is known.
+export function getInstallerDeploymentPath(): string | undefined {
+  if (process.platform === 'darwin') return '/Library/Application Support/MEA-Cowork-Enterprise/installation.json'
+  if (process.platform === 'linux') return '/etc/mea-cowork-enterprise/installation.json'
   if (process.platform === 'win32' && process.env.ProgramData) {
-    return path.join(process.env.ProgramData, 'Cowork', 'deployment.json')
+    return path.join(process.env.ProgramData, 'MEA-Cowork-Enterprise', 'installation.json')
   }
   return undefined
 }
 
-const deploymentPath = resolveDeploymentPath()
-export const deploymentConfig = deploymentPath ? readDeploymentConfig(deploymentPath) : undefined
+export let deploymentConfig: ReturnType<typeof readDeploymentConfig>
+
+export function initializeDeploymentConfig(dataRoot: string, installerPath?: string): void {
+  const filename = path.join(dataRoot, 'deployment.json')
+  const existing = readDeploymentConfig(filename)
+  if (existing !== undefined || !installerPath) {
+    deploymentConfig = existing
+    return
+  }
+
+  const installerConfig = readDeploymentConfig(installerPath)
+  deploymentConfig = installerConfig
+  if (!installerConfig) return
+
+  const temporary = path.join(dataRoot, `.deployment-${randomUUID()}.tmp`)
+  try {
+    mkdirSync(dataRoot, { recursive: true })
+    writeFileSync(temporary, `${JSON.stringify(installerConfig, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
+    renameSync(temporary, filename)
+  } catch (error) {
+    loggerService
+      .withContext('DeploymentConfig')
+      .warn('Could not persist the imported enterprise deployment configuration')
+    deploymentConfig = null
+  } finally {
+    try {
+      rmSync(temporary, { force: true })
+    } catch {
+      // A failed import should keep its original error state.
+    }
+  }
+}

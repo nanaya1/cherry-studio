@@ -1,8 +1,8 @@
 param([Parameter(Mandatory = $true)][string]$Source)
 
 $ErrorActionPreference = 'Stop'
-$directory = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'Cowork'
-$destination = Join-Path $directory 'deployment.json'
+$directory = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'MEA-Cowork-Enterprise'
+$destination = Join-Path $directory 'installation.json'
 $administrators = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
 $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 $users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')

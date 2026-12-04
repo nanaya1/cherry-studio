@@ -28,6 +28,8 @@ import { resolveUserDataLocation } from '@main/core/preboot/userDataLocation'
 import { createProfileBootstrapWindow, setProfileLaunchContext, type ProfileLaunchContext } from '@main/core/profiles'
 // eslint-disable-next-line barrel/closed -- 启动模块不能经 profiles barrel 提前加载服务注册表。
 import { startBusinessRuntime } from '@main/core/profiles/businessStartup'
+import { getInstallerDeploymentPath } from '@main/enterprise/DeploymentConfig'
+import { initializeOrgDeployment } from '@main/enterprise/OrgApiClient'
 import { MINI_APP_SCHEME_DECLARATION } from '@main/features/miniApp/runtime/protocol'
 import { runDataRootRelocation } from '@main/services/dataRootRelocation'
 import { CHERRY_MEDIA_SCHEME_DECLARATION } from '@main/services/mediaProtocol'
@@ -58,6 +60,7 @@ const logger = loggerService.withContext('MainEntry')
 const startApp = async () => {
   // Register Sentry before asynchronous profile work can let Electron emit ready.
   initSentry()
+  const installerDeploymentPath = app.isPackaged ? getInstallerDeploymentPath() : undefined
   if (profileIsolationEnabled) {
     const legacyUserData = app.getPath('userData')
     const dataRoot = resolveCurrentProfileDataRoot(legacyUserData)
@@ -77,6 +80,7 @@ const startApp = async () => {
       application.relaunch()
       return
     }
+    initializeOrgDeployment(dataRoot, installerDeploymentPath)
     profileLaunchContext = await initializeLockedProfileIsolation(legacyUserData, dataRoot)
     setProfileLaunchContext(profileLaunchContext)
     if (!profileLaunchContext) {
@@ -103,6 +107,7 @@ const startApp = async () => {
 
   // MEA:profile-online-login Profile launches configure Electron before online verification waits for ready.
   if (!profileIsolationEnabled) {
+    initializeOrgDeployment(app.getPath('userData'), installerDeploymentPath)
     configureChromiumFlags()
     initCrashTelemetry()
     // initSentry() — initialized before asynchronous profile resolution.

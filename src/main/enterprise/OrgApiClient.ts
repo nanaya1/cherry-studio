@@ -9,7 +9,7 @@ import { finished } from 'node:stream/promises'
 
 import { loggerService } from '@logger'
 
-import { deploymentConfig } from './DeploymentConfig'
+import { deploymentConfig, initializeDeploymentConfig } from './DeploymentConfig'
 import { JavaAuthClient } from './JavaAuthClient'
 import { JavaKnowledgeClient } from './JavaKnowledgeClient'
 import { JavaModelConfigClient } from './JavaModelConfigClient'
@@ -62,7 +62,12 @@ function resolveOfficialApiBaseUrl(): string {
 // export type OrgAuthMode = 'management-exchange' | 'management-oauth' | 'management-cookie' | 'official-direct'
 import type { OrgAuthMode } from './types'
 export type { OrgAuthMode } from './types'
-export const ORG_SERVER_BASE_URL = resolveOrgServerBaseUrl()
+export let ORG_SERVER_BASE_URL = resolveOrgServerBaseUrl()
+
+export function initializeOrgDeployment(dataRoot: string, installerPath?: string): void {
+  initializeDeploymentConfig(dataRoot, installerPath)
+  ORG_SERVER_BASE_URL = resolveOrgServerBaseUrl()
+}
 export const OFFICIAL_LOGIN_CONFIGURED = Boolean(import.meta.env.MAIN_VITE_OFFICIAL_LOGIN_URL?.trim())
 // MEA:enterprise-java-auth 认证不再回退官网或 OAuth。
 export const ORG_AUTH_MODE: OrgAuthMode = 'management-java'

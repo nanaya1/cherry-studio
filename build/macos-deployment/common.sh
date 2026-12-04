@@ -1,8 +1,8 @@
 set -eu
 
 scripts_directory="$(/usr/bin/dirname "$0")"
-directory="${3%/}/Library/Application Support/Cowork"
-destination="$directory/deployment.json"
+directory="${3%/}/Library/Application Support/MEA-Cowork-Enterprise"
+destination="$directory/installation.json"
 source_file="$scripts_directory/validated-deployment.json"
 replace_sample=false
 

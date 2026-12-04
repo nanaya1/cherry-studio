@@ -165,15 +165,14 @@ MAIN_VITE_ORG_SERVER_BASE_URL=https://org.example.com pnpm build
 管理 Web 分开部署时可提供 `orgWebBaseUrl`，使用独立登录公钥的部署可提供 `orgRsaPublicKey`。
 这些字段可以省略，旧配置仍可读取。
 
-在干净的 Windows 机器上完整解压 ZIP 并双击 EXE。确认安装后存在
-`%ProgramData%\Cowork\deployment.json`，Cowork 首次打开即显示企业账号密码登录，登录请求发往指定部署。
-再使用单独的 EXE 升级，确认本机部署配置仍可使用。旧测试包写入的示例地址
-`https://cowork.intra.example.com` 可在安装时换成现场地址。机器已配置其他地址时，安装包中的不同地址会被拒绝。
+在干净的 Windows 机器上完整解压 ZIP 并双击 EXE。安装器将初始配置写入
+`%ProgramData%\MEA-Cowork-Enterprise\installation.json`。首次打开 Cowork 后，确认实际数据根目录下
+生成 `deployment.json`，并使用指定的企业地址登录。再使用单独的 EXE 升级，确认已有部署地址保留。
 IT 静默安装使用已提升权限的进程调用 EXE。
 
 ### macOS 私有化配置
 
-macOS 正式客户端在启动时读取 `/Library/Application Support/Cowork/deployment.json`，文件格式与 Windows 相同。
+macOS 安装器将初始配置写入 `/Library/Application Support/MEA-Cowork-Enterprise/installation.json`。
 
 在 macOS 上构建不预设企业地址的 arm64 应用，再生成通用安装包：
 
@@ -189,20 +188,22 @@ pnpm build:mac:deployment
 输入应用须包含部署配置读取能力。首次安装时，把生成的 `.pkg` 与现场填写的
 `cowork-config.json` 放在同一个目录，再双击 `.pkg` 并授权安装。修改 JSON 后可继续使用同一个
 安装包。安装器先验证外置 JSON，再把应用安装到 `/Applications`，将已验证的 JSON 写到系统配置目录。
-同一部署的升级保留已有配置，也可以使用单独的 `.pkg`。旧测试包写入的示例地址
-`https://cowork.intra.example.com` 可以由随包 JSON 中的地址替换。其他换址需要管理员处理机器上的配置。
+同一部署的升级保留已有配置，也可以使用单独的 `.pkg`。
 正式分发时，可通过 `COWORK_INSTALLER_SIGN_IDENTITY` 指定 Developer ID Installer 证书签名，发行流程按需完成公证。
-
-开发验证可设置 `CS_DEV_PROFILE_ROOT` 指向一个独立目录，将同样的 JSON 保存为该目录下的
-`deployment.json`，再使用空的企业地址构建变量启动 Cowork。此路径只对开发实例生效。
 
 ### Linux 私有化配置
 
 在 Linux 构建机执行 `pnpm run build:linux:x64` 或 `pnpm run build:linux:arm64`，将相应的 DEB 或 RPM 发布到企业服务端。
 启用部署 ZIP 后，从企业网页下载并完整解压，在终端执行 `sudo bash ./install-cowork.sh`。
 脚本使用 Python 3 读取同目录的 `cowork-config.json`，校验内置原始安装包，并用系统包管理器安装。
-安装成功后写入 `/etc/cowork/deployment.json`，Cowork 首次打开时读取。普通升级保留现有部署地址。
+安装成功后写入初始配置 `/etc/mea-cowork-enterprise/installation.json`。普通升级保留现有部署地址。
 普通 AppImage 仍可独立构建与分发；企业部署 ZIP 使用 DEB 或 RPM。
+
+### 客户端配置存储
+
+三端首次启动在自定义数据目录解析完成后导入初始配置，将 `deployment.json` 写到**当前数据根目录**。
+配置随数据根目录迁移，同一数据根下的各账号共用。以后启动直接使用数据根中的文件，并保留该文件中的地址。
+开发实例只读取自身数据根中的配置。可用 `CS_DEV_PROFILE_ROOT` 隔离开发数据，并将测试 JSON 放到本次启动实际解析出的数据根。
 
 ## 8. 已知问题与接手优先级
 

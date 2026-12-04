@@ -17,7 +17,9 @@ import type { OrgSession } from './types'
 const logger = loggerService.withContext('OrgKnowledgeClient')
 
 // 管理端提供 /api/kb 代理；官网直连模式直接使用知识服务 OpenAPI 的 /api/v1。
-const localShareApiPrefix = ORG_SERVER_BASE_URL ? '/api/kb/v1/local-share' : '/api/v1/local-share'
+function localShareApiPrefix(): string {
+  return ORG_SERVER_BASE_URL ? '/api/kb/v1/local-share' : '/api/v1/local-share'
+}
 
 export function getKnowledgeSpacePath(spaceId: string, useManagementProxy = Boolean(ORG_SERVER_BASE_URL)): string {
   const pathPrefix = useManagementProxy ? '/api/kb/v1/spaces' : '/api/v1/spaces'
@@ -369,24 +371,28 @@ export class OrgKnowledgeClient {
   async listSpaceFiles(spaceId: string, parentId: string | null, page: number) {
     return parseOrThrow(
       z.object({
-        folders: z.array(z.object({
-          id: z.string().min(1),
-          space_id: z.string().min(1),
-          parent_id: z.string().nullable(),
-          name: z.string(),
-          is_dir: z.literal(true),
-          has_original_file: z.boolean().default(false),
-          updated_at: z.string()
-        })),
-        files: z.array(z.object({
-          id: z.string().min(1),
-          space_id: z.string().min(1),
-          parent_id: z.string().nullable(),
-          name: z.string(),
-          is_dir: z.literal(false),
-          has_original_file: z.boolean().default(false),
-          updated_at: z.string()
-        })),
+        folders: z.array(
+          z.object({
+            id: z.string().min(1),
+            space_id: z.string().min(1),
+            parent_id: z.string().nullable(),
+            name: z.string(),
+            is_dir: z.literal(true),
+            has_original_file: z.boolean().default(false),
+            updated_at: z.string()
+          })
+        ),
+        files: z.array(
+          z.object({
+            id: z.string().min(1),
+            space_id: z.string().min(1),
+            parent_id: z.string().nullable(),
+            name: z.string(),
+            is_dir: z.literal(false),
+            has_original_file: z.boolean().default(false),
+            updated_at: z.string()
+          })
+        ),
         total: z.number().int().nonnegative(),
         page: z.number().int().positive(),
         page_size: z.number().int().positive()
@@ -459,7 +465,7 @@ export class OrgKnowledgeClient {
 
   async createShareSpace(name: string, uploadOriginal = true): Promise<z.infer<typeof serverShareCreateSchema>> {
     const raw = await this.apiClient['request'](
-      `${localShareApiPrefix}/spaces`,
+      `${localShareApiPrefix()}/spaces`,
       {
         method: 'POST',
         // body: JSON.stringify({ name, visibility: 1 }),
@@ -473,7 +479,7 @@ export class OrgKnowledgeClient {
 
   async createShareFolder(shareId: string, folder: { fileName: string }, parentId: string | null) {
     const raw = await this.apiClient['request'](
-      `${localShareApiPrefix}/spaces/${encodeURIComponent(shareId)}/folders`,
+      `${localShareApiPrefix()}/spaces/${encodeURIComponent(shareId)}/folders`,
       {
         method: 'POST',
         body: JSON.stringify({ name: folder.fileName, parent_id: parentId }),
@@ -496,7 +502,7 @@ export class OrgKnowledgeClient {
   async uploadShareFile(shareId: string, form: FormData): Promise<z.infer<typeof serverShareFileSchema>> {
     // [enterprise] FormData 不设置 application/json：boundary 由 fetch 自行决定。
     const raw = await this.apiClient.requestMultipart(
-      `${localShareApiPrefix}/spaces/${encodeURIComponent(shareId)}/files`,
+      `${localShareApiPrefix()}/spaces/${encodeURIComponent(shareId)}/files`,
       form
     )
     return parseOrThrow(serverShareFileSchema, raw, 'local-share/files')
@@ -518,7 +524,7 @@ export class OrgKnowledgeClient {
     signal?: AbortSignal
   ) {
     const raw = await this.apiClient.requestFileMultipart(
-      `${localShareApiPrefix}/spaces/${encodeURIComponent(shareId)}/files`,
+      `${localShareApiPrefix()}/spaces/${encodeURIComponent(shareId)}/files`,
       entry,
       progress,
       this.acquireWriteGuard?.(),
