@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { SWRConfig } from 'swr'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ProviderSetting from '../ProviderSetting'
@@ -7,6 +8,12 @@ import ProviderSetting from '../ProviderSetting'
 const useProviderMock = vi.fn()
 const useProviderApiKeyMock = vi.fn()
 const providerApiSetupModuleState = vi.hoisted(() => ({ loaded: false }))
+
+const request = vi.hoisted(() => vi.fn<(route: string) => Promise<unknown>>())
+vi.mock('@renderer/ipc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@renderer/ipc')>()),
+  ipcApi: { request }
+}))
 
 vi.mock('@renderer/hooks/useTheme', () => ({
   useTheme: () => ({
@@ -109,6 +116,38 @@ describe('ProviderSetting', () => {
     await user.click(screen.getByRole('button', { name: 'continue-model-setup' }))
 
     expect(screen.getByRole('dialog', { name: 'api-setup-models' })).toBeInTheDocument()
+  })
+
+  it('shows the portal instead of preset connection settings when the account has no keys', async () => {
+    const user = userEvent.setup()
+    request.mockImplementation(async (route) =>
+      route === 'enterprise.personal.status' ? { signedIn: true } : 'no_keys'
+    )
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <ProviderSetting providerId="xuelang" />
+      </SWRConfig>
+    )
+
+    expect(await screen.findByText('当前账号没有可同步的 API 密钥。')).toBeInTheDocument()
+    expect(screen.queryByText('authentication-section-xuelang-shared-draft-key')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '前往 Cowork 后台' }))
+    expect(request).toHaveBeenCalledWith('enterprise.personal.open_model_portal')
+  })
+
+  it('shows a retryable sync failure without presenting it as missing keys', async () => {
+    request.mockImplementation(async (route) =>
+      route === 'enterprise.personal.status' ? { signedIn: true } : 'sync_failed'
+    )
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <ProviderSetting providerId="xuelang" />
+      </SWRConfig>
+    )
+
+    expect(await screen.findByRole('status')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '前往 Cowork 后台' })).not.toBeInTheDocument()
+    expect(screen.getByText('authentication-section-xuelang-shared-draft-key')).toBeInTheDocument()
   })
 
   it('renders nothing when the provider is missing', () => {

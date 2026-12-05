@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWR from 'swr'
+import useSWR, { useSWRConfig } from 'swr'
 
 import { Button } from '@cherrystudio/ui'
 import { dataApiService } from '@data/DataApiService'
@@ -28,6 +28,7 @@ const EMPTY_MODELS: Model[] = []
 export function XuelangModelRefresh({ disabled }: { disabled?: boolean }) {
   const { t } = useTranslation()
   const { updateModels } = useModelMutations()
+  const { mutate: mutateGlobal } = useSWRConfig()
   const [isApplying, setIsApplying] = useState(false)
   const [open, setOpen] = useState(false)
   const {
@@ -64,7 +65,11 @@ export function XuelangModelRefresh({ disabled }: { disabled?: boolean }) {
   }
 
   const sync = () => {
-    return mutate().then(() => undefined)
+    return mutate()
+      .then(() => undefined)
+      .finally(() => {
+        void mutateGlobal('enterprise.personal.model_setup_status')
+      })
   }
 
   return (

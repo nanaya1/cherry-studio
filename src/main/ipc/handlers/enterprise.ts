@@ -1,21 +1,40 @@
+import { shell } from 'electron'
+
 import { application } from '@application'
+import { providerService } from '@data/services/ProviderService'
 import { readPersonalProfileSelection } from '@main/core/preboot/personalProfileSelection'
 import { getPersonalDataRoot } from '@main/core/preboot/userDataLocation'
-import { cancelPersonalOAuth, getPersonalOAuthStatus, startPersonalOAuth } from '@main/enterprise/personalAccountOAuth'
+import {
+  cancelPersonalOAuth,
+  getPersonalOAuthStatus,
+  personalAccountEndpoint,
+  startPersonalOAuth
+} from '@main/enterprise/personalAccountOAuth'
 import {
   changePersonalAccount,
   choosePersonalLegacyImport,
   getPersonalAccountDetails,
   getPersonalLegacyImportStatus,
+  getPersonalModelSyncStatus,
   syncPersonalModelConfig,
   wasPersonalLoginExpired
 } from '@main/enterprise/personalAccountRuntime'
 import { t } from '@main/i18n'
+import { XUELANG_PROVIDER_ID } from '@shared/data/presets/xuelang'
 import type { enterpriseRequestSchemas } from '@shared/ipc/schemas/enterprise'
 import type { IpcHandlersFor } from '@shared/ipc/types'
 
 // [enterprise] T0 企业扩展 IPC 处理器。实现主体在 @main/enterprise/*。
 export const enterpriseHandlers: IpcHandlersFor<typeof enterpriseRequestSchemas> = {
+  'enterprise.personal.model_setup_status': async () => {
+    const status = getPersonalModelSyncStatus()
+    return status === 'no_models' && !providerService.getApiKeys(XUELANG_PROVIDER_ID, { enabled: true }).length
+      ? 'no_keys'
+      : status
+  },
+  'enterprise.personal.open_model_portal': async () => {
+    await shell.openExternal(new URL('/model/keys', personalAccountEndpoint()).href)
+  },
   'enterprise.personal.sync_models': async () => syncPersonalModelConfig(),
   'enterprise.personal.details': async () => getPersonalAccountDetails(),
   'enterprise.personal.status': async () => ({
