@@ -22,11 +22,18 @@ describe('personal account OAuth', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([undefined, '', '   '])('uses the registered desktop client when the override is %j', async (override) => {
+    vi.stubEnv('MAIN_VITE_PERSONAL_OAUTH_CLIENT_ID', override)
+    const { authorizationUrl } = await startPersonalOAuth(async () => true)
+    expect(new URL(authorizationUrl).searchParams.get('client_id')).toBe('mea-cowork-desktop')
+  })
+
   it('ignores replaced callback state and verifies the user before activating a workspace', async () => {
     const activate = vi.fn(async () => true)
     const first = await startPersonalOAuth(activate)
     const current = await startPersonalOAuth(activate)
     const authorization = new URL(current.authorizationUrl)
+    expect(authorization.searchParams.get('client_id')).toBe('test-desktop')
     const redirect = authorization.searchParams.get('redirect_uri')
     if (!redirect) throw new Error('Missing callback URI')
     const tokenFetch = vi

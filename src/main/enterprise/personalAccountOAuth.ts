@@ -63,8 +63,7 @@ export function personalAccountEndpoint(): string {
 }
 
 function oauthConfig() {
-  const clientId = import.meta.env.MAIN_VITE_PERSONAL_OAUTH_CLIENT_ID?.trim()
-  if (!clientId) throw new Error('Cowork OAuth client is unavailable')
+  const clientId = import.meta.env.MAIN_VITE_PERSONAL_OAUTH_CLIENT_ID?.trim() || 'mea-cowork-desktop'
   return { origin: personalAccountEndpoint(), clientId }
 }
 
