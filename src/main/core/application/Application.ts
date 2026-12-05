@@ -307,7 +307,15 @@ export class Application {
         logger.warn('Data space work could not be stopped')
         return { clean: false }
       }
-      await this.container.getInstance<ServiceRegistry['WindowManager']>('WindowManager')?.prepareMainWindowTransition()
+      try {
+        await this.container
+          .getInstance<ServiceRegistry['WindowManager']>('WindowManager')
+          ?.prepareMainWindowTransition()
+      } catch (error) {
+        if (!this.isShuttingDown) resumeSenders()
+        logger.warn('Could not leave the active workspace renderer', error as Error)
+        return { clean: false }
+      }
       const result = await this.stopRuntime(false)
       if (result.clean) this.canActivateDataSpace = true
       return result

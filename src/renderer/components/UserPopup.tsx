@@ -20,6 +20,7 @@ import {
   RowFlex
 } from '@cherrystudio/ui'
 import { usePreference } from '@data/hooks/usePreference'
+import { PersonalOAuthLogin } from '@renderer/components/PersonalOAuthLogin'
 import useAvatar from '@renderer/hooks/useAvatar'
 // [enterprise] T0 企业登录入口
 import { useOrgAccountSession } from '@renderer/hooks/useOrgAccountSession'
@@ -46,7 +47,7 @@ function PersonalAccountActions({ editing, setEditing }: { editing: boolean; set
   const [signedIn, setSignedIn] = useState<boolean>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const { data: personalAccount, mutate: refreshPersonalAccount } = usePersonalAccountDetails(signedIn === true)
+  const { data: personalAccount } = usePersonalAccountDetails(signedIn === true)
 
   useEffect(() => {
     let active = true
@@ -63,12 +64,12 @@ function PersonalAccountActions({ editing, setEditing }: { editing: boolean; set
     }
   }, [])
 
-  const changeAccount = async (credentials: { username: string; password: string } | null) => {
+  const signOut = async () => {
     setBusy(true)
     setFailed(false)
     try {
       const result = await ipcApi.request('enterprise.personal.change_account', {
-        credentials,
+        credentials: null,
         confirmation: {
           title: t('settings.doctor.actions.relaunch'),
           message: t('settings.general.common.menu.presentation_mode.restart.title'),
@@ -77,7 +78,6 @@ function PersonalAccountActions({ editing, setEditing }: { editing: boolean; set
         }
       })
       if (result === 'updated') {
-        if (credentials) void refreshPersonalAccount()
         setEditing(false)
       }
     } catch {
@@ -92,39 +92,7 @@ function PersonalAccountActions({ editing, setEditing }: { editing: boolean; set
   return (
     <div className={editing ? 'px-5 pt-2 pb-5' : 'border-border-subtle border-t px-5 py-4'}>
       {editing ? (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const data = new FormData(event.currentTarget)
-            void changeAccount({ username: String(data.get('username')), password: String(data.get('password')) })
-          }}>
-          <Input
-            name="username"
-            autoComplete="username"
-            aria-label={t('library.config.prompt.vars.username')}
-            placeholder={t('library.config.prompt.vars.username')}
-            required
-            maxLength={60}
-            disabled={busy}
-          />
-          <Input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            aria-label={t('settings.provider.basic_auth.password.label')}
-            placeholder={t('settings.provider.basic_auth.password.label')}
-            required
-            maxLength={72}
-            disabled={busy}
-          />
-          <Button type="submit" loading={busy}>
-            {t('settings.provider.org_service.login')}
-          </Button>
-          <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
-            {t('common.cancel')}
-          </Button>
-        </form>
+        <PersonalOAuthLogin />
       ) : (
         <div className="flex flex-col gap-3">
           {personalAccount && (
@@ -140,7 +108,7 @@ function PersonalAccountActions({ editing, setEditing }: { editing: boolean; set
               {t('settings.provider.org_service.login')}
             </Button>
             {signedIn && (
-              <Button variant="ghost" loading={busy} onClick={() => void changeAccount(null)}>
+              <Button variant="ghost" loading={busy} onClick={() => void signOut()}>
                 {t('settings.provider.org_service.logout')}
               </Button>
             )}

@@ -36,8 +36,15 @@ export class MediaProtocolService extends BaseService {
   protected async onInit(): Promise<void> {
     // `protocol.handle` requires an app-ready process, hence Phase.WhenReady.
     const scopedSession = getScopedDataSpaceSession()
-    const mediaProtocol = scopedSession?.protocol ?? protocol
-    const browserSession = scopedSession ?? session.defaultSession
+    this.registerMediaSession(protocol, session.defaultSession)
+    if (scopedSession && scopedSession !== session.defaultSession) {
+      this.registerMediaSession(scopedSession.protocol, scopedSession)
+    }
+    this.registerDisposable(() => this.stores.clear())
+    logger.info('Media protocol handler registered', { scheme: CHERRY_MEDIA_SCHEME })
+  }
+
+  private registerMediaSession(mediaProtocol: Electron.Protocol, browserSession: Electron.Session): void {
     mediaProtocol.handle(CHERRY_MEDIA_SCHEME, (request) => this.handleRequest(request))
     this.registerDisposable(() => mediaProtocol.unhandle(CHERRY_MEDIA_SCHEME))
     browserSession.webRequest.onBeforeRequest(
@@ -62,8 +69,6 @@ export class MediaProtocolService extends BaseService {
       }
     )
     this.registerDisposable(() => browserSession.webRequest.onBeforeRequest(null))
-    this.registerDisposable(() => this.stores.clear())
-    logger.info('Media protocol handler registered', { scheme: CHERRY_MEDIA_SCHEME })
   }
 
   /**

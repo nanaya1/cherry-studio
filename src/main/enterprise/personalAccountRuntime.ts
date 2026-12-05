@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs'
 
-import { BrowserWindow, dialog, type MessageBoxOptions, safeStorage } from 'electron'
+import { BrowserWindow, dialog, type MessageBoxOptions, net, safeStorage } from 'electron'
 
 import { application } from '@application'
 import { loggerService } from '@logger'
-import { type PersonalProfile, resolvePersonalProfileLocation } from '@main/core/preboot/personalProfileLocation'
+import {
+  type PersonalProfile,
+  resolvePersonalProfileLocation,
+  resolvePersonalRuntimeLocation
+} from '@main/core/preboot/personalProfileLocation'
 import {
   commitPersonalProfile,
   personalCredentialPath,
@@ -16,7 +20,16 @@ import { PersonalProfileSwitch } from '@main/core/preboot/personalProfileSwitch'
 import { getPersonalDataRoot } from '@main/core/preboot/userDataLocation'
 import { t } from '@main/i18n'
 
-import { loginPersonalAccount, readPersonalAccountData } from './personalAccountLogin'
+import { readPersonalAccountData } from './personalAccountLogin'
+import {
+  parsePersonalOAuthCredential,
+  type PersonalOAuthCredential,
+  PersonalOAuthExpiredError,
+  type PersonalOAuthSession,
+  refreshPersonalOAuthCredential,
+  revokePersonalOAuthCredential
+} from './personalAccountOAuth'
+import { canImportPersonalLegacyData, stagePersonalLegacyData } from './personalLegacyImport'
 import { applyPersonalModelSnapshot } from './personalModelSync'
 
 const logger = loggerService.withContext('PersonalAccountRuntime')
@@ -37,23 +50,14 @@ export async function checkPersonalAccountCredential(
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return 'unavailable'
   try {
-    const token = safeStorage.decryptString(readFileSync(personalCredentialPath(root, profile)))
-    const response = await fetch(`${personalAccountEndpoint()}/api/v1/auth/me`, {
-      redirect: 'error',
-      headers: { token },
-      signal
-    })
-    if (response.status === 401) return 'expired'
+    const response = await accountRequest(root, profile, '/api/user/self', signal)
     if (!response.ok) return 'unavailable'
     const body = await response.json()
-    if (body?.code === 401) return 'expired'
-    return body?.code === 200 &&
-      body.data?.serverInstanceId === profile.serverInstanceId &&
-      String(body.data?.id) === profile.userId
+    return body?.serverInstanceId === profile.serverInstanceId && String(body.id) === profile.userId
       ? 'valid'
       : 'unavailable'
-  } catch {
-    return 'unavailable'
+  } catch (error) {
+    return error instanceof PersonalOAuthExpiredError ? 'expired' : 'unavailable'
   }
 }
 
@@ -81,71 +85,125 @@ export function syncPersonalModelConfig(): Promise<number | null> {
   return modelSync.promise
 }
 
+let refresh: { file: string; promise: Promise<PersonalOAuthCredential> } | undefined
+let expiredLogin = false
+
+export function wasPersonalLoginExpired(): boolean {
+  return expiredLogin
+}
+
+function readCredential(file: string): PersonalOAuthCredential {
+  const credential = parsePersonalOAuthCredential(safeStorage.decryptString(readFileSync(file)))
+  if (!credential) throw new PersonalOAuthExpiredError('Cowork sign-in must be renewed')
+  return credential
+}
+
+function refreshAccount(root: string, profile: PersonalProfile, file: string, credential: PersonalOAuthCredential) {
+  if (refresh?.file === file) return refresh.promise
+  if (credential.refreshPending) throw new Error('Cowork token refresh result was unavailable')
+  if (!net.isOnline()) throw new Error('Cowork token refresh requires a network connection')
+  // A lost rotation response must not cause a replay, including after restart.
+  writePersonalCredential(
+    root,
+    profile,
+    safeStorage.encryptString(JSON.stringify({ ...credential, refreshPending: true }))
+  )
+  const promise = refreshPersonalOAuthCredential(credential)
+    .then((updated) => {
+      if (stoppedRuntime || readCredential(file).refreshToken !== credential.refreshToken) {
+        void revokePersonalOAuthCredential(updated).catch(() => undefined)
+        throw new Error('Cowork account changed during refresh')
+      }
+      writePersonalCredential(root, profile, safeStorage.encryptString(JSON.stringify(updated)))
+      return updated
+    })
+    .finally(() => {
+      if (refresh?.promise === promise) refresh = undefined
+    })
+  refresh = { file, promise }
+  return promise
+}
+
+async function accountRequest(root: string, profile: PersonalProfile, path: string, signal: AbortSignal) {
+  const file = personalCredentialPath(root, profile)
+  const request = (credential: PersonalOAuthCredential) =>
+    fetch(`${credential.origin}${path}`, {
+      redirect: 'error',
+      headers: { Authorization: `Bearer ${credential.accessToken}` },
+      signal
+    })
+  try {
+    const credential = readCredential(file)
+    if (credential.expiresAt <= Date.now()) return request(await refreshAccount(root, profile, file, credential))
+    const response = await request(credential)
+    if (response.status !== 401) return response
+    const latest = readCredential(file)
+    return request(
+      latest.accessToken !== credential.accessToken ? latest : await refreshAccount(root, profile, file, latest)
+    )
+  } catch (error) {
+    if (error instanceof PersonalOAuthExpiredError) {
+      setImmediate(() => {
+        const current = readPersonalProfileSelection(root)
+        if (resolvePersonalProfileLocation(root, current) === resolvePersonalProfileLocation(root, profile)) {
+          void changePersonalAccount(null, { cancel: '', proceed: '' }, true).catch(() => undefined)
+        }
+      })
+    }
+    throw error
+  }
+}
+
 async function syncActivePersonalModels(signal: AbortSignal): Promise<number | null> {
   const root = getPersonalDataRoot()
   const profile = readPersonalProfileSelection(root)
   if (profile.kind !== 'account' || stoppedRuntime) return null
-  const file = personalCredentialPath(root, profile)
-  const encrypted = readFileSync(file)
-  const token = safeStorage.decryptString(encrypted)
   const snapshot = await readPersonalAccountData(
-    await fetch(`${personalAccountEndpoint()}/api/v1/client/model/config`, {
-      redirect: 'error',
-      headers: { token },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
-    })
+    await accountRequest(
+      root,
+      profile,
+      '/api/v1/client/model/config',
+      AbortSignal.any([signal, AbortSignal.timeout(30_000)])
+    )
   )
-  if (signal.aborted || stoppedRuntime || !encrypted.equals(readFileSync(file))) return null
+  const current = readPersonalProfileSelection(root)
+  if (
+    signal.aborted ||
+    stoppedRuntime ||
+    resolvePersonalProfileLocation(root, current) !== resolvePersonalProfileLocation(root, profile)
+  )
+    return null
   return applyPersonalModelSnapshot(snapshot, profile)
 }
 
-function personalAccountEndpoint(): string {
-  const endpoint = new URL(import.meta.env.MAIN_VITE_ORG_SERVER_BASE_URL?.trim() ?? '')
-  const isInternalHttp =
-    endpoint.protocol === 'http:' &&
-    (endpoint.hostname === '127.0.0.1' || endpoint.origin === 'http://10.88.40.144:8082')
-  if (endpoint.protocol !== 'https:' && !isInternalHttp) {
-    throw new Error('Personal account authentication requires HTTPS')
-  }
-  return endpoint.origin
+export async function getPersonalAccountDetails(): Promise<{ username: string; displayName: string } | null> {
+  const profile = readPersonalProfileSelection(getPersonalDataRoot())
+  if (profile.kind !== 'account' || stoppedRuntime || !profile.username) return null
+  return { username: profile.username, displayName: profile.displayName || profile.username }
 }
 
-export async function getPersonalAccountDetails(): Promise<{ username: string; displayName: string } | null> {
-  const root = getPersonalDataRoot()
-  const profile = readPersonalProfileSelection(root)
-  if (profile.kind !== 'account' || stoppedRuntime) return null
-  if (profile.username) return { username: profile.username, displayName: profile.displayName || profile.username }
-  if (!safeStorage.isEncryptionAvailable()) return null
+let legacyImport:
+  | { username: string; phase: 'prompt' | 'migrating' | 'failed'; decide?: (migrate: boolean) => void }
+  | undefined
 
-  try {
-    const token = safeStorage.decryptString(readFileSync(personalCredentialPath(root, profile)))
-    const account = (await readPersonalAccountData(
-      await fetch(`${personalAccountEndpoint()}/api/v1/auth/me`, {
-        redirect: 'error',
-        headers: { token },
-        signal: AbortSignal.timeout(5_000)
-      })
-    )) as { serverInstanceId?: unknown; id?: unknown; username?: unknown; showName?: unknown } | null
-    if (
-      stoppedRuntime ||
-      account?.serverInstanceId !== profile.serverInstanceId ||
-      String(account.id) !== profile.userId ||
-      typeof account.username !== 'string'
-    ) {
-      return null
-    }
-    const username = account.username.trim()
-    return username
-      ? { username, displayName: (typeof account.showName === 'string' && account.showName.trim()) || username }
-      : null
-  } catch {
-    return null
-  }
+export function getPersonalLegacyImportStatus() {
+  return legacyImport ? { username: legacyImport.username, phase: legacyImport.phase } : null
+}
+
+export function choosePersonalLegacyImport(migrate: boolean): boolean {
+  const pending = legacyImport
+  if (!pending?.decide) return false
+  const decide = pending.decide
+  pending.decide = undefined
+  pending.phase = 'migrating'
+  decide(migrate)
+  return true
 }
 
 export async function changePersonalAccount(
-  input: Parameters<typeof loginPersonalAccount>[1] | null,
-  confirmation: { title: string; message: string; cancel: string; proceed: string }
+  input: PersonalOAuthSession | null,
+  confirmation: { cancel: string; proceed: string },
+  expired = false
 ): Promise<'updated' | 'cancelled' | 'busy' | 'recovered' | 'relaunching'> {
   if (busy || stoppedRuntime) return 'busy'
   busy = true
@@ -155,22 +213,15 @@ export async function changePersonalAccount(
     const previous = readPersonalProfileSelection(root)
     let target: PersonalProfile = { kind: 'guest' }
     let credential: Buffer | undefined
+    let logoutCredential: PersonalOAuthCredential | undefined
     if (input) {
-      const baseUrl = personalAccountEndpoint()
-      const key = import.meta.env.MAIN_VITE_ORG_RSA_PUBLIC_KEY?.trim()
-      if (!baseUrl || !key || !safeStorage.isEncryptionAvailable()) {
-        throw new Error('Personal account authentication is unavailable')
-      }
-      const publicKey = key.startsWith('-----BEGIN')
-        ? key
-        : `-----BEGIN PUBLIC KEY-----\n${key}\n-----END PUBLIC KEY-----`
-      const session = await loginPersonalAccount({ baseUrl, publicKey, fetch }, input, AbortSignal.timeout(30_000))
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Personal account authentication is unavailable')
       target = {
         kind: 'account',
-        serverInstanceId: session.serverInstanceId,
-        userId: session.userId,
-        username: session.username,
-        displayName: session.displayName
+        serverInstanceId: input.serverInstanceId,
+        userId: input.userId,
+        username: input.username,
+        displayName: input.displayName
       }
       if (
         previous.kind === 'account' &&
@@ -178,12 +229,19 @@ export async function changePersonalAccount(
       ) {
         throw new Error('Sign out before signing in to a different account')
       }
-      credential = safeStorage.encryptString(session.accessToken)
+      credential = safeStorage.encryptString(JSON.stringify(input.credential))
+    } else if (previous.kind === 'account') {
+      try {
+        logoutCredential = readCredential(personalCredentialPath(root, previous))
+      } catch {
+        /* Local sign-out can proceed. */
+      }
     }
 
     if (resolvePersonalProfileLocation(root, previous) === resolvePersonalProfileLocation(root, target)) {
       if (credential) writePersonalCredential(root, target, credential)
       if (input) {
+        expiredLogin = false
         writePersonalProfileSelection(root, target)
         void (modelSync?.promise ?? Promise.resolve())
           .catch(() => undefined)
@@ -191,6 +249,29 @@ export async function changePersonalAccount(
           .catch(() => undefined)
       }
       return 'updated'
+    }
+
+    let migration: Awaited<ReturnType<typeof stagePersonalLegacyData>> | undefined
+    if (input && canImportPersonalLegacyData(root, target)) {
+      const pending: NonNullable<typeof legacyImport> = { username: input.username, phase: 'prompt' }
+      legacyImport = pending
+      try {
+        while (
+          await new Promise<boolean>((resolve) => {
+            pending.decide = resolve
+          })
+        ) {
+          try {
+            migration = await stagePersonalLegacyData(root, target)
+            break
+          } catch (error) {
+            pending.phase = 'failed'
+            logger.warn('Could not prepare the local data migration', error as Error)
+          }
+        }
+      } finally {
+        legacyImport = undefined
+      }
     }
 
     const switchTitle = t('dialog.personal_profile.title')
@@ -202,7 +283,11 @@ export async function changePersonalAccount(
       for (;;) {
         try {
           await application.retryDataSpaceTeardown()
-          await application.activateDataSpace(resolvePersonalProfileLocation(root, previous), previous.kind)
+          if (migration) {
+            await migration.rollback()
+            migration = undefined
+          }
+          await application.activateDataSpace(resolvePersonalRuntimeLocation(root, previous), previous.kind)
           return 'recovered'
         } catch (recoveryError) {
           logger.warn('Previous data space could not be restored', recoveryError as Error)
@@ -227,7 +312,7 @@ export async function changePersonalAccount(
     const hasWork = work.generation || work.upload
     const coordinator = new PersonalProfileSwitch({
       confirmSwitch: async () => {
-        if (input && !hasWork) return true
+        if (expired || (input && !hasWork)) return true
         const messageKey = work.generation
           ? work.upload
             ? 'confirm'
@@ -258,15 +343,29 @@ export async function changePersonalAccount(
           if (!application.isQuitting) stoppedRuntime = false
         }
       },
-      commitSelection: (profile) => commitPersonalProfile(root, previous, profile, credential),
+      commitSelection: (profile) => {
+        commitPersonalProfile(root, previous, profile, credential)
+        expiredLogin = expired
+      },
       activateProfile: (profile, commit) =>
-        application.activateDataSpace(resolvePersonalProfileLocation(root, profile), profile.kind, commit),
+        application.activateDataSpace(resolvePersonalRuntimeLocation(root, profile), profile.kind, commit),
       recoverSource
     })
     const result = await coordinator.switchTo(target).catch(async (error) => {
-      if (!application.isQuitting) throw error
-      return recoverSource(error)
+      if (application.isQuitting) return recoverSource(error)
+      await migration?.rollback()
+      throw error
     })
+    if (result === 'updated') {
+      await migration
+        ?.finish()
+        .catch((error: unknown) => logger.warn('Could not remove empty import backup', error as Error))
+    } else if (result === 'cancelled') {
+      await migration?.rollback()
+    }
+    if (result === 'updated' && logoutCredential) {
+      void revokePersonalOAuthCredential(logoutCredential).catch(() => undefined)
+    }
     if (result === 'updated' || result === 'recovered') {
       stoppedRuntime = false
       modelSyncStatus = 'not_synced'

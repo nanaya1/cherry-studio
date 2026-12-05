@@ -2,13 +2,14 @@ import i18next from 'i18next'
 import { nanoid } from 'nanoid'
 
 import { loggerService } from '@logger'
+import { personalStorageKey } from '@renderer/data/personalStorageKey'
 import { getMcpServerType } from '@renderer/types/mcp'
 import type { McpServer } from '@shared/data/types/mcpServer'
 
 const logger = loggerService.withContext('ModelScopeSyncUtils')
 
 // Token storage constants and utilities
-const TOKEN_STORAGE_KEY = 'modelscope_token'
+const TOKEN_STORAGE_KEY = personalStorageKey('modelscope_token')
 export const MODELSCOPE_HOST = 'https://www.modelscope.cn'
 
 export const saveModelScopeToken = (token: string): void => {

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 
 import { setupTestDatabase } from '@test-helpers/db'
+import { MockMainPreferenceServiceUtils } from '@test-mocks/main/PreferenceService'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { application } from '@application'
@@ -20,8 +21,11 @@ const assignment = {
   name: 'Cowork',
   apiKey: 'test-assigned-key',
   defaultChatEndpoint: 'openai-responses',
-  endpointConfigs: { 'openai-responses': { baseUrl: 'https://gateway.example/v1' } },
-  models: [{ id: 'assigned-model', endpointTypes: ['openai-responses'] }]
+  endpointConfigs: {
+    'openai-responses': { baseUrl: 'https://gateway.example/v1' },
+    'openai-chat-completions': { baseUrl: 'https://gateway.example/v1' }
+  },
+  models: [{ id: 'assigned-model', endpointTypes: ['openai-responses', 'openai-chat-completions'] }]
 }
 const snapshot = { ...identity, tenantId: '9', providers: [assignment] }
 
@@ -29,6 +33,7 @@ describe('personal Xuelang model sync', () => {
   const db = setupTestDatabase()
 
   beforeEach(() => {
+    MockMainPreferenceServiceUtils.resetMocks()
     providerRegistryService.clearCache()
     vi.mocked(application.getPath).mockImplementation((key: string, filename?: string) =>
       key === 'feature.provider_registry.data' && filename
@@ -47,31 +52,33 @@ describe('personal Xuelang model sync', () => {
       .run()
   })
 
-  it('uses the existing provider, then removes revoked credentials and disables the model on an empty snapshot', () => {
-    expect(applyPersonalModelSnapshot(snapshot, identity)).toBe(1)
-    expect(providerService.getApiKeys('xuelang', { enabled: true }).map(({ id }) => id)).toEqual(['cowork:9:42'])
+  it('uses the existing provider, then removes revoked credentials and disables the model on an empty snapshot', async () => {
+    await expect(applyPersonalModelSnapshot(snapshot, identity)).resolves.toBe(1)
+    expect(providerService.getApiKeys('xuelang', { enabled: true })).toMatchObject([
+      { id: 'cowork:9:42', key: 'test-assigned-key' }
+    ])
     expect(modelService.getByKey('xuelang', 'assigned-model').isEnabled).toBe(true)
     expect(providerService.getByProviderId('xuelang').endpointConfigs?.['openai-responses']?.baseUrl).toBe(
       'https://gateway.example/v1'
     )
 
-    expect(applyPersonalModelSnapshot({ ...snapshot, providers: [] }, identity)).toBe(0)
+    await expect(applyPersonalModelSnapshot({ ...snapshot, providers: [] }, identity)).resolves.toBe(0)
     expect(providerService.getApiKeys('xuelang')).toEqual([{ id: 'local', key: 'test-local-key', isEnabled: false }])
     expect(modelService.getByKey('xuelang', 'assigned-model').isEnabled).toBe(false)
   })
 
-  it('uses registry defaults for assigned models and preserves local tuning on refresh', () => {
+  it('uses registry defaults for assigned models and preserves local tuning on refresh', async () => {
     const known = {
       ...snapshot,
       providers: [{ ...assignment, models: [{ id: 'gpt-5-mini', endpointTypes: ['openai-responses'] }] }]
     }
-    expect(applyPersonalModelSnapshot(known, identity)).toBe(1)
+    await expect(applyPersonalModelSnapshot(known, identity)).resolves.toBe(1)
     expect(modelService.getByKey('xuelang', 'gpt-5-mini')).toMatchObject({
       presetModelId: 'gpt-5-mini',
       endpointTypes: ['openai-responses']
     })
     modelService.update('xuelang', 'gpt-5-mini', { contextWindow: 123_000, isHidden: true })
-    applyPersonalModelSnapshot(known, identity)
+    await applyPersonalModelSnapshot(known, identity)
     expect(modelService.getByKey('xuelang', 'gpt-5-mini')).toMatchObject({
       contextWindow: 123_000,
       isHidden: true,
@@ -79,7 +86,7 @@ describe('personal Xuelang model sync', () => {
     })
   })
 
-  it.each([false, true])('refreshes legacy capability defaults (explicit edit: %s)', (explicit) => {
+  it.each([false, true])('refreshes legacy capability defaults (explicit edit: %s)', async (explicit) => {
     const modelId = 'gpt-5-mini'
     modelService.create([
       {
@@ -96,8 +103,8 @@ describe('personal Xuelang model sync', () => {
       ...snapshot,
       providers: [{ ...assignment, models: [{ id: modelId, endpointTypes: ['openai-responses'] }] }]
     }
-    applyPersonalModelSnapshot(known, identity)
-    applyPersonalModelSnapshot(known, identity)
+    await applyPersonalModelSnapshot(known, identity)
+    await applyPersonalModelSnapshot(known, identity)
 
     const model = modelService.getByKey('xuelang', modelId)
     expect(model).toMatchObject({ id: 'xuelang::gpt-5-mini', name: 'My model', contextWindow: 123_000 })
@@ -105,9 +112,47 @@ describe('personal Xuelang model sync', () => {
     else expect(model.capabilities).toContain('function-call')
   })
 
-  it('rejects different model permissions before updating the existing configuration', () => {
+  it('chooses in server order, preserves a usable default, and replaces or clears a revoked default', async () => {
+    const preferences = application.get('PreferenceService')
+    const sync = (ids: string[]) =>
+      applyPersonalModelSnapshot(
+        {
+          ...snapshot,
+          providers: [{ ...assignment, models: ids.map((id) => ({ id, endpointTypes: ['openai-responses'] })) }]
+        },
+        identity
+      )
+
+    await sync(['z-first', 'a-second'])
+    expect(preferences.get('chat.default_model_id')).toBe('xuelang::z-first')
+
+    await preferences.set('chat.default_model_id', 'xuelang::a-second')
+    await sync(['z-first', 'a-second'])
+    expect(preferences.get('chat.default_model_id')).toBe('xuelang::a-second')
+
+    await sync(['z-first'])
+    expect(preferences.get('chat.default_model_id')).toBe('xuelang::z-first')
+
+    await applyPersonalModelSnapshot({ ...snapshot, providers: [] }, identity)
+    expect(preferences.get('chat.default_model_id')).toBeNull()
+  })
+
+  it('keeps a usable default from another provider when Cowork returns no models', async () => {
+    db.db
+      .insert(userProviderTable)
+      .values({ providerId: 'openai', name: 'OpenAI', orderKey: generateOrderKeyBetween(null, null), isEnabled: true })
+      .run()
+    modelService.create([{ dto: { providerId: 'openai', modelId: 'gpt-4o', endpointTypes: ['openai-responses'] } }])
+    const preferences = application.get('PreferenceService')
+    await preferences.set('chat.default_model_id', 'openai::gpt-4o')
+
+    await applyPersonalModelSnapshot({ ...snapshot, providers: [] }, identity)
+    expect(preferences.get('chat.default_model_id')).toBe('openai::gpt-4o')
+  })
+
+  it('rejects different model permissions before updating the existing configuration', async () => {
     const other = { ...assignment, id: '43', models: [] }
-    expect(() => applyPersonalModelSnapshot({ ...snapshot, providers: [assignment, other] }, identity)).toThrow(
+    await expect(applyPersonalModelSnapshot({ ...snapshot, providers: [assignment, other] }, identity)).rejects.toThrow(
       'different model permissions'
     )
     expect(providerService.getApiKeys('xuelang', { enabled: true }).map(({ id }) => id)).toEqual(['local'])

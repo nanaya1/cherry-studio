@@ -1,10 +1,11 @@
 import { loggerService } from '@logger'
+import { personalStorageKey } from '@renderer/data/personalStorageKey'
 
 const logger = loggerService.withContext('FaviconService')
 
-const FAILED_FAVICON_CACHE_PREFIX = 'failed_favicon_'
+const FAILED_FAVICON_CACHE_PREFIX = personalStorageKey('failed_favicon_')
 const FAILED_FAVICON_CACHE_DURATION = 24 * 60 * 60 * 1000
-const RESOLVED_FAVICON_CACHE_PREFIX = 'favicon_src_'
+const RESOLVED_FAVICON_CACHE_PREFIX = personalStorageKey('favicon_src_')
 const RESOLVED_FAVICON_CACHE_DURATION = 7 * 24 * 60 * 60 * 1000
 const FAVICON_PROBE_TIMEOUT_MS = 2000
 

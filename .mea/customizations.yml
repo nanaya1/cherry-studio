@@ -447,7 +447,7 @@ customizations:
   - id: personal-profile-startup
     title: Load the selected personal data space before startup
     owner: preboot
-    behavior: Lock and relocate the app data root before selecting a profile. Electron userData and sessionData remain at the base root. Guests use the base store, and accounts use their existing profile directory for application paths and explicit Chromium sessions. Chromium requests from the main process use the selected space. Password sign-in and sign-out switch spaces within the current process. The native main window stays visible with an in-window loading indicator while an isolated renderer is replaced. Clipboard writes are allowed from the active app main frame in that renderer. Idle sign-in skips confirmation. Sign-out and switching with active generation or uploads require confirmation. Confirmed switches interrupt active generation and uploads. A failed target activation reopens the previous space, and a failed recovery exposes retry and restart. Reset preserves the selected login and targets the current space. Backup exports target the current space, automatic destinations are namespaced, and restore confirmation shows the source and destination. Logs and integration data are scoped to the active space, with legacy integration data reserved for guests. Newly synced Xuelang models inherit matching registry defaults. Model settings are editable locally, while Cowork manages availability and credentials. The standard-looking Sync Models button triggers account synchronization and links eligible legacy Xuelang rows with implicit empty capabilities to matching presets. The shared model drawer lists the account's assigned models and offers retry on failure. Bulk add and remove in the drawer persist local picker visibility across synchronization.
+    behavior: Lock and relocate the app data root before selecting a profile. Electron userData and sessionData remain at the base root. The signed-out window uses an isolated runtime directory. Accounts use their profile directory for business data and persistent web partitions. Browser OAuth with PKCE and sign-out switch spaces within the current process. The native main window and its fixed Chromium session remain in place as the app document reloads. Account-private renderer storage uses the active account namespace. Eligible accounts can adopt a validated local legacy snapshot before the workspace opens. Clipboard writes are allowed from the active app main frame in that renderer. Idle sign-in skips confirmation. Sign-out and switching with active generation or uploads require confirmation. Confirmed switches interrupt active generation and uploads. A failed target activation reopens the previous space, and a failed recovery exposes retry and restart. Reset preserves the selected login and targets the current space. Backup exports target the current space, automatic destinations are namespaced, and restore confirmation shows the source and destination. Logs and integration data are scoped to the active space, with legacy data retained as an import source. Newly synced Xuelang models inherit matching registry defaults. Model settings are editable locally, while Cowork manages availability and credentials. The standard-looking Sync Models button triggers account synchronization and links eligible legacy Xuelang rows with implicit empty capabilities to matching presets. The shared model drawer lists the account's assigned models and offers retry on failure. Bulk add and remove in the drawer persist local picker visibility across synchronization.
     markers:
       - MEA:personal-profile-startup
     touchpoints:
@@ -503,6 +503,13 @@ customizations:
       - src/renderer/components/Sidebar/types.ts
       - src/renderer/windows/main/onboarding/OnboardingPage.tsx
       - src/renderer/windows/main/MainApp.tsx
+      - src/main/core/preboot/personalLegacyImportState.ts
+      - src/main/enterprise/personalAccountOAuth.ts
+      - src/main/enterprise/personalLegacyImport.ts
+      - src/renderer/components/PersonalOAuthLogin.tsx
+      - src/renderer/data/personalStorageKey.ts
+      - src/main/services/mediaProtocol/MediaProtocolService.ts
+      - src/main/services/proxy/ProxyService.ts
     tests:
       - src/main/ai/voice/__tests__/VoiceSessionService.test.ts
       - src/main/core/preboot/__tests__/personalProfileLocation.test.ts
@@ -512,6 +519,8 @@ customizations:
       - src/main/data/api/core/__tests__/ApiServer.test.ts
       - src/main/services/file/__tests__/fileIntake.test.ts
       - src/main/enterprise/__tests__/personalAccountLogin.test.ts
+      - src/main/enterprise/__tests__/personalAccountOAuth.test.ts
+      - src/main/enterprise/__tests__/personalLegacyImport.test.ts
       - src/main/enterprise/__tests__/personalModelSync.test.ts
       - src/renderer/pages/settings/ProviderSettings/ModelList/__tests__/ModelListSyncDrawer.test.tsx
       - src/renderer/pages/settings/ProviderSettings/ModelList/__tests__/ModelListItem.test.tsx

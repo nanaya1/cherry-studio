@@ -2,13 +2,14 @@ import i18next from 'i18next'
 import { nanoid } from 'nanoid'
 
 import { loggerService } from '@logger'
+import { personalStorageKey } from '@renderer/data/personalStorageKey'
 import type { McpServer } from '@shared/data/types/mcpServer'
 
 const logger = loggerService.withContext('BailianSyncUtils')
 
 // 常量定义
 export const BAILIAN_HOST = 'https://dashscope.aliyuncs.com'
-const TOKEN_STORAGE_KEY = 'bailian_token'
+const TOKEN_STORAGE_KEY = personalStorageKey('bailian_token')
 
 // Token 工具函数
 export const saveBailianToken = (token: string): void => {

@@ -20,6 +20,7 @@
 import { isEqual } from 'es-toolkit/compat'
 
 import { loggerService } from '@logger'
+import { personalStorageKey } from '@renderer/data/personalStorageKey'
 import { formatFileSize } from '@renderer/utils/file'
 import type {
   InferSharedCacheValue,
@@ -39,7 +40,7 @@ import type {
   CacheTierSummary
 } from '@shared/data/cache/cacheTypes'
 
-const STORAGE_PERSIST_KEY = 'cs_cache_persist'
+const STORAGE_PERSIST_KEY = personalStorageKey('cs_cache_persist')
 
 const logger = loggerService.withContext('CacheService')
 

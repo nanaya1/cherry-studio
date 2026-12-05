@@ -1,5 +1,5 @@
 import type { ProxyConfig } from 'electron'
-import { app } from 'electron'
+import { app, session } from 'electron'
 import { getSystemProxy } from 'os-proxy-config'
 
 import { application } from '@application'
@@ -347,12 +347,16 @@ export class ProxyService extends BaseService {
   private async setSessionsProxy(config: ProxyConfig): Promise<void> {
     // `persist:miniapp:*` is deliberately absent: those partitions run a constant deny-all PAC
     // (features/miniApp/runtime/network.ts) that a user proxy change must never overwrite.
-    const sessions = [
+    const sessions = new Set([
+      session.defaultSession,
       getDataSpaceSession(),
       ...Object.values(WEBVIEW_SECURITY_PARTITIONS).map((partition) => getDataSpaceSession(partition))
-    ]
+    ])
     // Drain every write even on failure so the next apply cannot race stale session writes.
-    const outcomes = await Promise.allSettled([...sessions.map((s) => s.setProxy(config)), app.setProxy(config)])
+    const outcomes = await Promise.allSettled([
+      ...Array.from(sessions, (s) => s.setProxy(config)),
+      app.setProxy(config)
+    ])
     const failed = outcomes.find((outcome) => outcome.status === 'rejected')
     if (failed) throw failed.reason
   }

@@ -8,9 +8,15 @@ import { modelService } from '@data/services/ModelService'
 import { providerRegistryService } from '@data/services/ProviderRegistryService'
 import { providerService } from '@data/services/ProviderService'
 import { XUELANG_PROVIDER_ID } from '@shared/data/presets/xuelang'
-import { parseUniqueModelId } from '@shared/data/types/model'
+import { createUniqueModelId, parseUniqueModelId } from '@shared/data/types/model'
+import { isNonChatModel } from '@shared/utils/model'
 
-const endpointSchema = z.enum(['openai-responses', 'anthropic-messages', 'google-generate-content'])
+const endpointSchema = z.enum([
+  'openai-responses',
+  'openai-chat-completions',
+  'anthropic-messages',
+  'google-generate-content'
+])
 const snapshotSchema = z.object({
   serverInstanceId: z.string().min(1),
   userId: z.string().min(1),
@@ -37,10 +43,10 @@ function modelBaseUrl(raw: string | undefined): string {
   return url.href.replace(/\/+$/, '')
 }
 
-export function applyPersonalModelSnapshot(
+export async function applyPersonalModelSnapshot(
   value: unknown,
   identity: { serverInstanceId: string; userId: string }
-): number {
+): Promise<number> {
   const parsed = snapshotSchema.safeParse(value)
   if (!parsed.success) throw new Error('Invalid Cowork model configuration')
   const snapshot = parsed.data
@@ -141,5 +147,22 @@ export function applyPersonalModelSnapshot(
     { endpoint: '/providers/:providerId/api-keys', routeParams: { providerId } },
     { endpoint: '/models', kind: 'membership' }
   ])
+  const preferenceService = application.get('PreferenceService')
+  const currentDefault = preferenceService.get('chat.default_model_id')
+  const db = application.get('DbService').getDb()
+  const currentModel = currentDefault ? modelService.findByIdTx(db, currentDefault) : null
+  if (
+    !currentModel?.isEnabled ||
+    isNonChatModel(currentModel) ||
+    !providerService.getByProviderId(parseUniqueModelId(currentModel.id).providerId).isEnabled
+  ) {
+    const nextDefault = syncedModels
+      .map(({ dto }) => createUniqueModelId(providerId, dto.modelId))
+      .find((id) => {
+        const model = modelService.findByIdTx(db, id)
+        return model?.isEnabled && !isNonChatModel(model)
+      })
+    await preferenceService.set('chat.default_model_id', nextDefault ?? null)
+  }
   return modelIds.size
 }

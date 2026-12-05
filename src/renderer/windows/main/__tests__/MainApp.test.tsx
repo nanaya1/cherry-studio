@@ -1,22 +1,17 @@
 import '@testing-library/jest-dom/vitest'
 import { MockUsePreferenceUtils } from '@test-mocks/renderer/usePreference'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { SWRConfig } from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createSidebarShortcutId, type SidebarShortcutTarget } from '@shared/data/preference/preferenceTypes'
 
-const onboardingModule = vi.hoisted(() => ({ evaluations: 0 }))
-const getPersonalStatus = vi.hoisted(() => vi.fn(async () => ({ signedIn: false })))
+const getPersonalStatus = vi.hoisted(() => vi.fn(async (_route: string): Promise<unknown> => ({ signedIn: false })))
 vi.mock('@renderer/ipc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@renderer/ipc')>()),
   ipcApi: { request: getPersonalStatus }
 }))
-
-vi.mock('../onboarding/OnboardingPage', () => {
-  onboardingModule.evaluations += 1
-  return { default: () => <div data-testid="onboarding-page">onboarding</div> }
-})
 
 vi.mock('../privacy/PrivacyPolicyUpdateGate', () => ({
   PrivacyPolicyUpdateGate: () => <div data-testid="privacy-policy-gate">privacy-policy-gate</div>
@@ -86,50 +81,67 @@ describe('MainWindowContent', () => {
     vi.clearAllMocks()
   })
 
-  it('does not load onboarding after first-run setup is completed or skipped', () => {
-    for (const status of ['completed', 'skipped'] as const) {
-      MockUsePreferenceUtils.setPreferenceValue('app.onboarding.provider_setup.status', status)
-
-      const view = render(<MainWindowContent />)
-
-      expect(screen.getByTestId('tabs-provider')).toBeInTheDocument()
-      expect(screen.getByTestId('app-shell')).toBeInTheDocument()
-      expect(screen.queryByTestId('onboarding-page')).not.toBeInTheDocument()
-      expect(screen.getByTestId('privacy-policy-gate')).toBeInTheDocument()
-      expect(onboardingModule.evaluations).toBe(0)
-      view.unmount()
-    }
-  })
-
-  it('shows first-run onboarding for the guest space', async () => {
-    MockUsePreferenceUtils.setPreferenceValue('app.onboarding.provider_setup.status', 'pending')
+  it('requires sign-in even when the old first-run setup was skipped', async () => {
+    MockUsePreferenceUtils.setPreferenceValue('app.onboarding.provider_setup.status', 'skipped')
     appendBootSpinner()
-
     render(<MainWindowContent />)
 
-    expect(await screen.findByTestId('onboarding-page')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'MEA Cowork' })).toBeInTheDocument()
+    expect(screen.queryByTestId('tabs-provider')).not.toBeInTheDocument()
     expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument()
     expect(screen.queryByTestId('privacy-policy-gate')).not.toBeInTheDocument()
     expect(document.getElementById('spinner')).toBeNull()
   })
 
-  it('lands on the new-task page as the startup default tab regardless of sidebar favorites', () => {
+  it('replaces browser authorization with the migration decision and shows progress after accepting', async () => {
+    let phase = 'prompt'
+    getPersonalStatus.mockImplementation(async (route) => {
+      if (route === 'enterprise.personal.oauth_status') {
+        return { attemptId: 'authorized', phase: 'activating', error: null, migration: { username: 'admin', phase } }
+      }
+      if (route === 'enterprise.personal.legacy_import') {
+        phase = 'migrating'
+        return true
+      }
+      return { signedIn: false }
+    })
+
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <MainWindowContent />
+      </SWRConfig>
+    )
+
+    const migrate = await screen.findByRole('button', { name: '迁移数据' })
+    expect(screen.queryByRole('heading', { name: 'MEA Cowork' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument()
+    fireEvent.click(migrate)
+
+    expect(await screen.findByRole('heading', { name: '正在迁移本地数据' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '跳过' })).not.toBeInTheDocument()
+  })
+
+  it('lands on the new-task page as the startup default tab regardless of sidebar favorites', async () => {
     MockUsePreferenceUtils.setPreferenceValue('app.onboarding.provider_setup.status', 'completed')
     MockUsePreferenceUtils.setPreferenceValue('ui.sidebar_shortcut', [appShortcut('agents'), appShortcut('translate')])
     MockUsePreferenceUtils.setPreferenceValue('feature.paintings.default_provider', 'zhipu')
 
+    getPersonalStatus.mockResolvedValueOnce({ signedIn: true })
     render(<MainWindowContent />)
 
+    await screen.findByTestId('app-shell')
     expect(tabsProviderMock.lastInitialDefaultTab).toMatchObject({ url: '/app/new-task' })
   })
 
-  it('lands on the new-task page when no sidebar app is visible', () => {
+  it('lands on the new-task page when no sidebar app is visible', async () => {
     MockUsePreferenceUtils.setPreferenceValue('app.onboarding.provider_setup.status', 'completed')
     MockUsePreferenceUtils.setPreferenceValue('ui.sidebar_shortcut', [])
     MockUsePreferenceUtils.setPreferenceValue('feature.paintings.default_provider', 'zhipu')
 
+    getPersonalStatus.mockResolvedValueOnce({ signedIn: true })
     render(<MainWindowContent />)
 
+    await screen.findByTestId('app-shell')
     expect(tabsProviderMock.lastInitialDefaultTab).toMatchObject({ url: '/app/new-task' })
   })
 })

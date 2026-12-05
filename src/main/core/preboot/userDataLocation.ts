@@ -9,7 +9,8 @@ import { isLinux, isPortable, isWin } from '@main/core/platform'
 import { selectDataSpaceSessions } from '@main/core/window/dataSpaceSession'
 import { bootConfigService } from '@main/data/bootConfig'
 
-import { resolvePersonalProfileLocation } from './personalProfileLocation'
+import { recoverPersonalLegacyImport } from './personalLegacyImportState'
+import { resolvePersonalRuntimeLocation } from './personalProfileLocation'
 import { readPersonalProfileSelection, recoverPersonalProfileCommit } from './personalProfileSelection'
 
 const logger = loggerService.withContext('Preboot')
@@ -128,7 +129,9 @@ export function activatePersonalProfileLocation(): PersonalDataSpace {
   personalDataRoot = dataRoot
   recoverPersonalProfileCommit(dataRoot, true)
   const profile = readPersonalProfileSelection(dataRoot)
-  const location = resolvePersonalProfileLocation(dataRoot, profile)
+  recoverPersonalLegacyImport(dataRoot, profile)
+  // const location = resolvePersonalProfileLocation(dataRoot, profile)
+  const location = resolvePersonalRuntimeLocation(dataRoot, profile)
   const logs = path.join(location, 'SpaceLogs')
   fs.mkdirSync(logs, { recursive: true })
   app.setPath('logs', logs)

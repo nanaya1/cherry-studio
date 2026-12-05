@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { app, BrowserWindow, screen, type WebContents } from 'electron'
 import { v4 as uuidv4 } from 'uuid'
@@ -17,12 +17,12 @@ import {
   ServicePhase
 } from '@main/core/lifecycle'
 import { isDev, isMac } from '@main/core/platform'
+import { hasPersonalLegacyRendererImport } from '@main/core/preboot/personalLegacyImportState'
 import { registerDataSpaceSender } from '@main/core/security/dataSpaceSenders'
 import { applyWindowBehavior, BehaviorController } from '@main/core/window/behavior'
-import { getDataSpaceSession, getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
+import { getScopedDataSpaceSession } from '@main/core/window/dataSpaceSession'
 import {
   getWindowRenderer,
-  MainWindowContent,
   prepareMainWindowTransition,
   retainMainWindow,
   takeRetainedMainWindow
@@ -627,13 +627,11 @@ export class WindowManager extends BaseService {
   }
 
   public async prepareMainWindowTransition(): Promise<void> {
+    // Electron rejects competing load promises on the same WebContents.
+    await this.mainWindowReady
     const window = this.findWindowByType(WindowType.Main)?.window
     if (!window || window.isDestroyed()) return
-    try {
-      await prepareMainWindowTransition(window)
-    } catch (error) {
-      logger.warn('Failed to prepare main window loading surface', error as Error)
-    }
+    await prepareMainWindowTransition(window)
   }
 
   /** Get BrowserWindow instance by window ID */
@@ -1434,30 +1432,25 @@ export class WindowManager extends BaseService {
     const preloadPath = preloadName ? join(__dirname, '../preload/', preloadName) : undefined
 
     // 1. Create BrowserWindow
-    const scopedSession = config.webPreferences?.session
-      ? undefined
-      : getScopedDataSpaceSession(config.webPreferences?.partition)
+    // MEA:personal-profile-startup The main document keeps Electron's default session.
+    const isMain = type === WindowType.Main
+    const scopedSession =
+      isMain || config.webPreferences?.session ? undefined : getScopedDataSpaceSession(config.webPreferences?.partition)
     const preferences = {
       ...(preloadPath ? { preload: preloadPath } : {}),
       ...config.webPreferences,
       ...(scopedSession ? { session: scopedSession } : {})
     }
-    const isMain = type === WindowType.Main
     const retained = isMain ? takeRetainedMainWindow() : undefined
     const window =
       retained ??
       new BrowserWindow({
         ...config,
         show: showMode === 'immediate',
-        webPreferences: isMain ? { sandbox: true, partition: 'mea-main-window-shell' } : preferences
+        // webPreferences: isMain ? { sandbox: true, partition: 'mea-main-window-shell' } : preferences
+        webPreferences: preferences
       })
-    const mainContent = isMain ? new MainWindowContent(window) : undefined
-    const contents = mainContent
-      ? mainContent.create({
-          ...preferences,
-          session: preferences.session ?? getDataSpaceSession(preferences.partition)
-        })
-      : window.webContents
+    const contents = window.webContents
     registerDataSpaceSender(contents)
     contents.on('did-attach-webview', (_, guest) => {
       registerDataSpaceSender(guest)
@@ -1567,18 +1560,17 @@ export class WindowManager extends BaseService {
 
     // 6. Load content (skip if htmlPath is empty — domain service handles loading)
     if (metadata.htmlPath) {
-      const ready = this.loadWindowContent(windowId, contents, metadata.htmlPath)
+      const ready = this.loadWindowContent(windowId, contents, metadata.htmlPath, isMain)
         .then(() => {
-          if (!mainContent?.show(contents)) return undefined
-
-          window.emit('ready-to-show')
+          if (!isMain || window.isDestroyed()) return undefined
+          if (retained) window.emit('ready-to-show')
           return window
         })
         .catch((error: unknown) => {
           logger.error('Failed to load window content', { windowId, htmlPath: metadata.htmlPath, error: String(error) })
           return undefined
         })
-      if (mainContent) this.mainWindowReady = ready
+      if (isMain) this.mainWindowReady = ready
     }
 
     // 7. Reconcile macOS Dock visibility. A fresh window added to `this.windows`
@@ -1806,16 +1798,23 @@ export class WindowManager extends BaseService {
 
   // ─── Content loading ──────────────────────────────────────────
 
-  private loadWindowContent(windowId: string, contents: WebContents, htmlPath: string): Promise<void> {
+  private loadWindowContent(windowId: string, contents: WebContents, htmlPath: string, isMain: boolean): Promise<void> {
+    const root = isMain ? application.getPath('app.userdata') : undefined
+    const query: Record<string, string> | undefined =
+      root && basename(dirname(root)) === 'PersonalProfiles'
+        ? { personalScope: `mea-account-${basename(root)}` }
+        : undefined
+    if (root && query && hasPersonalLegacyRendererImport(dirname(dirname(root)), root)) query.personalImport = '1'
     if (isDev && process.env.ELECTRON_RENDERER_URL) {
-      const url = `${process.env.ELECTRON_RENDERER_URL}/${htmlPath}`
-      logger.debug('Loading dev server', { windowId, url })
-      return contents.loadURL(url)
+      const url = new URL(`${process.env.ELECTRON_RENDERER_URL}/${htmlPath}`)
+      if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+      logger.debug('Loading dev server', { windowId, htmlPath })
+      return contents.loadURL(url.href)
     }
 
     const filePath = join(__dirname, `../renderer/${htmlPath}`)
     logger.debug('Loading production build', { windowId, filePath })
-    return contents.loadFile(filePath)
+    return query ? contents.loadFile(filePath, { query }) : contents.loadFile(filePath)
   }
 
   // ─── macOS Dock visibility ────────────────────────────────────

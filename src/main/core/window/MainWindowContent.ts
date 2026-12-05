@@ -1,4 +1,4 @@
-import { type BrowserWindow, nativeImage, type WebContents, WebContentsView, type WebPreferences } from 'electron'
+import { type BrowserWindow, nativeImage, type WebContents } from 'electron'
 
 import brandLogoPath from '../../../../build/logo.png?asset'
 
@@ -43,7 +43,9 @@ export function wasMainWindowRetained(window: BrowserWindow): boolean {
 export function retainMainWindow(window: BrowserWindow): void {
   if (window.isDestroyed()) return
 
-  mainContents.get(window)?.close()
+  // mainContents.get(window)?.close()
+  // MEA:personal-profile-startup This WebContents is reused by the next WindowManager.
+  window.webContents.removeAllListeners()
   window.removeAllListeners()
   retainedWindow = window
 }
@@ -52,9 +54,15 @@ export function prepareMainWindowTransition(window: BrowserWindow): Promise<void
   return window.webContents.loadURL(createTransitionPage())
 }
 
+export function getWindowRenderer(window: BrowserWindow | undefined): WebContents | undefined {
+  return window?.webContents
+}
+
+// The single native window owns the app renderer. Keep the former child-view path for rollback.
+/*
 const mainContents = new WeakMap<BrowserWindow, MainWindowContent>()
 
-export function getWindowRenderer(window: BrowserWindow | undefined): WebContents | undefined {
+function getFormerWindowRenderer(window: BrowserWindow | undefined): WebContents | undefined {
   if (!window) return undefined
 
   const main = mainContents.get(window)
@@ -114,3 +122,4 @@ export class MainWindowContent {
     this.view.setBounds({ x: 0, y: 0, width, height })
   }
 }
+*/

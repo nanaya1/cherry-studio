@@ -19,3 +19,8 @@ export function resolvePersonalProfileLocation(dataRoot: string, profile: Person
     .digest('hex')
   return path.join(dataRoot, 'PersonalProfiles', profileId)
 }
+
+// MEA:personal-profile-startup Keep the installed legacy data inert while signed out.
+export function resolvePersonalRuntimeLocation(dataRoot: string, profile: PersonalProfile): string {
+  return profile.kind === 'guest' ? path.join(dataRoot, 'SignedOut') : resolvePersonalProfileLocation(dataRoot, profile)
+}

@@ -1,11 +1,16 @@
 import { application } from '@application'
 import { readPersonalProfileSelection } from '@main/core/preboot/personalProfileSelection'
 import { getPersonalDataRoot } from '@main/core/preboot/userDataLocation'
+import { cancelPersonalOAuth, getPersonalOAuthStatus, startPersonalOAuth } from '@main/enterprise/personalAccountOAuth'
 import {
   changePersonalAccount,
+  choosePersonalLegacyImport,
   getPersonalAccountDetails,
-  syncPersonalModelConfig
+  getPersonalLegacyImportStatus,
+  syncPersonalModelConfig,
+  wasPersonalLoginExpired
 } from '@main/enterprise/personalAccountRuntime'
+import { t } from '@main/i18n'
 import type { enterpriseRequestSchemas } from '@shared/ipc/schemas/enterprise'
 import type { IpcHandlersFor } from '@shared/ipc/types'
 
@@ -14,10 +19,25 @@ export const enterpriseHandlers: IpcHandlersFor<typeof enterpriseRequestSchemas>
   'enterprise.personal.sync_models': async () => syncPersonalModelConfig(),
   'enterprise.personal.details': async () => getPersonalAccountDetails(),
   'enterprise.personal.status': async () => ({
-    signedIn: readPersonalProfileSelection(getPersonalDataRoot()).kind === 'account'
+    signedIn: readPersonalProfileSelection(getPersonalDataRoot()).kind === 'account',
+    expired: wasPersonalLoginExpired()
   }),
-  'enterprise.personal.change_account': async ({ credentials, confirmation }) =>
-    changePersonalAccount(credentials, confirmation),
+  'enterprise.personal.oauth_start': async () =>
+    startPersonalOAuth(
+      async (profile) =>
+        (await changePersonalAccount(profile, {
+          cancel: t('dialog.legacy_upgrade.cancel'),
+          proceed: t('dialog.personal_profile.stop_and_switch')
+        })) === 'updated'
+    ),
+  'enterprise.personal.oauth_cancel': async ({ attemptId }) => cancelPersonalOAuth(attemptId),
+  'enterprise.personal.oauth_status': async () => ({
+    ...getPersonalOAuthStatus(),
+    migration: getPersonalLegacyImportStatus()
+  }),
+  'enterprise.personal.legacy_import': async ({ attemptId, migrate }) =>
+    getPersonalOAuthStatus().attemptId === attemptId && choosePersonalLegacyImport(migrate),
+  'enterprise.personal.change_account': async ({ confirmation }) => changePersonalAccount(null, confirmation),
   'enterprise.status.get': async () => application.get('EnterprisePlugin').auth.getStatus(),
   'enterprise.login.start': async () => application.get('EnterprisePlugin').auth.startLogin(),
   'enterprise.login.cancel': async ({ attemptId }) => application.get('EnterprisePlugin').auth.cancelLogin(attemptId),

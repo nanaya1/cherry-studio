@@ -56,17 +56,32 @@ export const enterpriseRequestSchemas = {
   }),
   'enterprise.personal.status': defineRoute({
     input: z.void(),
-    output: z.strictObject({ signedIn: z.boolean() })
+    output: z.strictObject({ signedIn: z.boolean(), expired: z.boolean().optional() })
+  }),
+  'enterprise.personal.oauth_start': defineRoute({
+    input: z.void(),
+    output: z.strictObject({ attemptId: z.string(), authorizationUrl: z.string() })
+  }),
+  'enterprise.personal.oauth_cancel': defineRoute({
+    input: z.strictObject({ attemptId: z.string() }),
+    output: z.boolean()
+  }),
+  'enterprise.personal.legacy_import': defineRoute({
+    input: z.strictObject({ attemptId: z.string(), migrate: z.boolean() }),
+    output: z.boolean()
+  }),
+  'enterprise.personal.oauth_status': defineRoute({
+    input: z.void(),
+    output: z.strictObject({
+      attemptId: z.string().nullable(),
+      phase: z.enum(['idle', 'waiting', 'authorizing', 'activating']),
+      error: z.enum(['failed', 'denied', 'timeout']).nullable(),
+      migration: z.strictObject({ username: z.string(), phase: z.enum(['prompt', 'migrating', 'failed']) }).nullable()
+    })
   }),
   'enterprise.personal.change_account': defineRoute({
     input: z.strictObject({
-      credentials: z
-        .strictObject({
-          username: z.string().trim().min(1).max(60),
-          password: z.string().min(1).max(72),
-          captcha: z.strictObject({ token: z.string().length(32), code: z.string().min(1).max(20) }).optional()
-        })
-        .nullable(),
+      credentials: z.null(),
       confirmation: z.strictObject({
         title: z.string().max(120),
         message: z.string().max(400),

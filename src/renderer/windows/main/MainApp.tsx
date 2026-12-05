@@ -1,6 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
-import { usePreference } from '@data/hooks/usePreference'
 import { loggerService } from '@logger'
 import AppLogo from '@renderer/assets/images/logo.png'
 import {
@@ -18,11 +17,13 @@ import { AppShell } from '@renderer/components/layout/AppShell'
 import { TabsProvider } from '@renderer/components/layout/TabsProvider'
 import { MandatoryGateProvider } from '@renderer/components/MandatoryGateProvider'
 import { McpInteractionHost } from '@renderer/components/McpInteractionHost'
+import { PersonalOAuthLogin } from '@renderer/components/PersonalOAuthLogin'
 import { PopupHost } from '@renderer/components/PopupHost'
 import { ResourceEditDialogEventHost } from '@renderer/components/resourceCatalog/dialogs/ResourceEditDialogEventHost'
 import { ThemeProvider } from '@renderer/components/ThemeProvider'
 import ToastHost from '@renderer/components/ToastHost'
 import { VoicePlaybackHost } from '@renderer/components/VoicePlaybackHost'
+import { WindowControls } from '@renderer/components/WindowControls'
 import { WindowFatalFallback } from '@renderer/components/WindowFatalFallback'
 import { useMainWindowNavigation } from '@renderer/hooks/tab'
 import { useAutoReadPreferenceSync } from '@renderer/hooks/useAutoReadPreferenceSync'
@@ -41,7 +42,7 @@ import { useTopicNamingErrorNotification } from './hooks/useTopicNamingErrorNoti
 import { PrivacyPolicyUpdateGate } from './privacy/PrivacyPolicyUpdateGate'
 
 const logger = loggerService.withContext('MainApp')
-const OnboardingPage = lazy(() => import('./onboarding/OnboardingPage'))
+// const OnboardingPage = lazy(() => import('./onboarding/OnboardingPage'))
 
 // MainWindowRuntime removes the HTML boot spinner as soon as it mounts, so a suspended first-run
 // screen needs its own stand-in or the window goes blank. Mirrors main/index.html's `#spinner`.
@@ -99,6 +100,8 @@ function MainWindowRuntime(): null {
 }
 
 export function MainWindowContent(): React.ReactElement {
+  // MEA:personal-profile-startup The local workspace is mounted only after sign-in.
+  /* Former guest onboarding gate:
   const [providerSetupStatus] = usePreference('app.onboarding.provider_setup.status')
   const [isAccountSpace, setIsAccountSpace] = useState<boolean>()
   const needsProfileCheck = providerSetupStatus === 'pending' && isAccountSpace === undefined
@@ -119,13 +122,30 @@ export function MainWindowContent(): React.ReactElement {
     }
   }, [needsProfileCheck])
   const showOnboarding = providerSetupStatus === 'pending' && isAccountSpace === false
+  */
+  const [account, setAccount] = useState<{ signedIn: boolean; expired?: boolean }>()
+  useEffect(() => {
+    let active = true
+    document.getElementById('spinner')?.remove()
+    void ipcApi.request('enterprise.personal.status').then(
+      (status) => {
+        if (active && status) setAccount(status)
+      },
+      (error: unknown) => {
+        logger.warn('Could not read personal profile status', error instanceof Error ? error : { error: String(error) })
+        if (active) setAccount({ signedIn: false })
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [])
   // MEA 初始页固定为新建任务，侧栏收藏只影响 MEA 侧栏自身。
   // const [sidebarShortcuts] = usePreference('ui.sidebar_shortcut')
   // const [defaultPaintingProvider] = usePreference('feature.paintings.default_provider')
   const sidebarShortcutRegistry = useMemo(() => new SidebarShortcutRegistry(CORE_SIDEBAR_SHORTCUT_PROVIDERS), [])
   const privacyUpdateRequired = useIsPrivacyUpdateRequired()
-  // Onboarding collects privacy consent itself, so the gate only owns the window afterwards.
-  const privacyGateOpen = !needsProfileCheck && !showOnboarding && privacyUpdateRequired
+  const privacyGateOpen = account?.signedIn === true && privacyUpdateRequired
 
   const initialDefaultTab = useMemo<Tab>(
     () => ({
@@ -140,19 +160,23 @@ export function MainWindowContent(): React.ReactElement {
     []
   )
 
+  if (!account) return <BootFallback />
+  if (!account.signedIn) {
+    return (
+      <main className="drag fixed inset-0 grid place-items-center overflow-y-auto bg-background px-6 py-14 text-foreground">
+        <div className="absolute top-0 right-0">
+          <WindowControls />
+        </div>
+        <PersonalOAuthLogin expired={account.expired} />
+      </main>
+    )
+  }
+
   return (
     <TabsProvider initialDefaultTab={initialDefaultTab}>
       <SidebarShortcutRegistryProvider registry={sidebarShortcutRegistry}>
         <MandatoryGateProvider open={privacyGateOpen}>
-          {needsProfileCheck ? (
-            <BootFallback />
-          ) : showOnboarding ? (
-            <Suspense fallback={<BootFallback />}>
-              <OnboardingPage />
-            </Suspense>
-          ) : (
-            <AppShell />
-          )}
+          <AppShell />
           <MainWindowRuntime />
           <ConversationNotificationRuntime />
           {/* MEA:dual-dialog-fix 窗口级唯一编辑弹窗宿主：composer 变体各自内嵌的宿主会在
@@ -165,7 +189,7 @@ export function MainWindowContent(): React.ReactElement {
           <WindowFileEditRecovery />
           <DictationShortcutHost />
           <VoicePlaybackHost />
-          {needsProfileCheck || showOnboarding ? null : <PrivacyPolicyUpdateGate />}
+          <PrivacyPolicyUpdateGate />
         </MandatoryGateProvider>
       </SidebarShortcutRegistryProvider>
     </TabsProvider>
